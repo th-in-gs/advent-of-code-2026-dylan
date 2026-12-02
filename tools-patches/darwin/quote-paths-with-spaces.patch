@@ -1,0 +1,48 @@
+--- a/config.jam
++++ b/config.jam
+@@ -4,9 +4,9 @@
+ 
+ SUPPORTED_COMPILER_BACK_ENDS ?= llvm c ;
+ 
+-CC                ?= $(SYSTEM_ROOT)/llvm/bin/clang -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk -std=gnu23 ;
++CC                ?= \"$(SYSTEM_ROOT)/llvm/bin/clang\" -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk -std=gnu23 ;
+ CCFLAGS           ?= -w -O2  ;
+-C++               ?= $(SYSTEM_ROOT)/llvm/bin/clang++ -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk ;
++C++               ?= \"$(SYSTEM_ROOT)/llvm/bin/clang++\" -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk ;
+ C++FLAGS          ?= $(CCFLAGS) ;
+ 
+ LIBS              ?=  ;
+@@ -15,7 +15,7 @@
+ 
+ MPS_CFLAGS        ?=  -DGC_USE_MPS ;
+ MPS_LIBS          ?=  ;
+-BDW_GC_CFLAGS     ?= -I$(SYSTEM_ROOT)/include -DGC_THREADS -DGC_USE_BOEHM ;
++BDW_GC_CFLAGS     ?= -I\"$(SYSTEM_ROOT)/include\" -DGC_THREADS -DGC_USE_BOEHM ;
+ BDW_GC_LIBS       ?= -L$(SYSTEM_ROOT)/lib -lgc ;
+ BDW_GC_STATIC     ?=  ;
+ MALLOC_CFLAGS     ?= -DGC_USE_MALLOC ;
+--- a/shared-darwin-build.jam
++++ b/shared-darwin-build.jam
+@@ -24,19 +24,19 @@
+ #
+ 
+ actions together LinkDLL bind NEEDLIBS {
+-  $(LINK) -dynamiclib -o $(<:Q) -install_name @rpath/$(<:BS=$(SUFDLL)) $(LINKFLAGS) $(>:Q) -L"$(LIBPATH)" $(NEEDLIBS:Q) $(LINKLIBS) &&
++  $(LINK) -dynamiclib -o $(<:Q) -install_name @rpath/$(<:BS=$(SUFDLL)) $(LINKFLAGS) $(>:Q) -L"$(LIBPATH)" $(NEEDLIBS:Q) $(LINKLIBS:Q) &&
+   $(DSYMUTIL) $(<:Q) &&
+   $(STRIP) -S $(<:Q)
+ }
+ 
+ actions LinkEXE bind NEEDLIBS {
+-  $(LINK) -o $(<:Q) $(LINKFLAGS) $(>:Q) -L"$(LIBPATH)" $(NEEDLIBS:Q) $(LINKLIBS) &&
++  $(LINK) -o $(<:Q) $(LINKFLAGS) $(>:Q) -L"$(LIBPATH)" $(NEEDLIBS:Q) $(LINKLIBS:Q) &&
+   $(DSYMUTIL) $(<:Q) &&
+   $(STRIP) -S $(<:Q)
+ }
+ 
+ actions UnifyEXE bind NEEDLIBS {
+-  $(UNIFYLINK) -o $(<:Q) $(LINKFLAGS) $(>:Q) -L"$(LIBPATH)" $(NEEDLIBS:Q) $(LINKLIBS) &&
++  $(UNIFYLINK) -o $(<:Q) $(LINKFLAGS) $(>:Q) -L"$(LIBPATH)" $(NEEDLIBS:Q) $(LINKLIBS:Q) &&
+   $(DSYMUTIL) $(<:Q) &&
+   $(STRIP) -S $(<:Q)
+ }

@@ -1,0 +1,6 @@
+.tools/
+_build/
+.session
+# AoC asks that puzzle inputs not be redistributed
+inputs/
+.DS_Store

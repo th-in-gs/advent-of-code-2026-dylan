@@ -1,0 +1,52 @@
+--- a/posix-build.jam
++++ b/posix-build.jam
+@@ -518,7 +518,7 @@
+ }
+ 
+ actions together LinkDLL bind NEEDLIBS {
+-  $(LINK) -shared -o $(<:Q) $(LINKFLAGS) $(>:Q) -L"$(LIBPATH)" $(NEEDLIBS:Q) $(LINKLIBS)
++  $(LINK) -shared -o $(<:Q) $(LINKFLAGS) $(>:Q) -L"$(LIBPATH)" $(NEEDLIBS:Q) $(LINKLIBS:Q)
+   $(OBJCOPY) --only-keep-debug $(<:Q) $(<:Q).dbg
+   $(STRIP) -s $(<:Q)
+   $(OBJCOPY) --add-gnu-debuglink=$(<:Q).dbg $(<:Q)
+@@ -539,7 +539,7 @@
+ }
+ 
+ actions LinkEXE bind NEEDLIBS {
+-  $(LINK) -o $(<:Q) $(LINKFLAGS) $(>:Q) -L"$(LIBPATH)" $(NEEDLIBS:Q) $(LINKLIBS)
++  $(LINK) -o $(<:Q) $(LINKFLAGS) $(>:Q) -L"$(LIBPATH)" $(NEEDLIBS:Q) $(LINKLIBS:Q)
+   $(OBJCOPY) --only-keep-debug $(<:Q) $(<:Q).dbg
+   $(STRIP) -s $(<:Q)
+   $(OBJCOPY) --add-gnu-debuglink=$(<:Q).dbg $(<:Q)
+@@ -551,7 +551,7 @@
+ }
+ 
+ actions UnifyEXE bind NEEDLIBS {
+-  $(UNIFYLINK) -o $(<:Q) $(LINKFLAGS) -Wl,-E $(>:Q) -L"$(LIBPATH)" -Wl,--start-group $(NEEDLIBS:Q) $(LINKLIBS) -Wl,--end-group
++  $(UNIFYLINK) -o $(<:Q) $(LINKFLAGS) -Wl,-E $(>:Q) -L"$(LIBPATH)" -Wl,--start-group $(NEEDLIBS:Q) $(LINKLIBS:Q) -Wl,--end-group
+   $(OBJCOPY) --only-keep-debug $(<:Q) $(<:Q).dbg
+   $(STRIP) -g $(<:Q)
+   $(OBJCOPY) --add-gnu-debuglink=$(<:Q).dbg $(<:Q)
+--- a/config.jam
++++ b/config.jam
+@@ -4,9 +4,9 @@
+ 
+ SUPPORTED_COMPILER_BACK_ENDS ?= llvm c ;
+ 
+-CC                ?= $(SYSTEM_ROOT)/llvm/bin/clang ;
++CC                ?= \"$(SYSTEM_ROOT)/llvm/bin/clang\" ;
+ CCFLAGS           ?= -w -O2  ;
+-C++               ?= $(SYSTEM_ROOT)/llvm/bin/clang++ ;
++C++               ?= \"$(SYSTEM_ROOT)/llvm/bin/clang++\" ;
+ C++FLAGS          ?= $(CCFLAGS) ;
+ 
+ LIBS              ?= -lm  -lunwind ;
+@@ -15,7 +15,7 @@
+ 
+ MPS_CFLAGS        ?=  -DGC_USE_MPS ;
+ MPS_LIBS          ?=  ;
+-BDW_GC_CFLAGS     ?= -I$(SYSTEM_ROOT)/include -DGC_THREADS -DGC_USE_BOEHM ;
++BDW_GC_CFLAGS     ?= -I\"$(SYSTEM_ROOT)/include\" -DGC_THREADS -DGC_USE_BOEHM ;
+ BDW_GC_LIBS       ?= -L$(SYSTEM_ROOT)/lib -lgc ;
+ BDW_GC_STATIC     ?=  ;
+ MALLOC_CFLAGS     ?= -DGC_USE_MALLOC ;

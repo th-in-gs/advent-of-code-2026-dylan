@@ -1,0 +1,77 @@
+#!/bin/bash
+# Advent of Code 2026 (Dylan) helper. Everything stays inside this project folder.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$ROOT/env.sh"
+cd "$ROOT"
+mkdir -p inputs registry/generic
+
+usage() {
+  cat <<USAGE
+Usage: ./aoc <command> [day] [args]
+
+  new   <day>         Scaffold days/dayNN from templates/
+  fetch <day>         Download input to inputs/dayNN.txt (needs a .session file)
+  build <day>         Compile days/dayNN
+  run   <day> [file]  Build and run (default input: inputs/dayNN.txt)
+  ex    <day> [n]     Build and run on inputs/dayNN-example[n].txt
+  debug <day> [file]  Run under the debugger; on an error, show file:line backtrace
+  clean               Remove all build output (_build)
+USAGE
+  exit 1
+}
+
+cmd="${1:-}"; [ -n "$cmd" ] || usage
+[ "$cmd" = clean ] && { rm -rf "$ROOT/_build"; echo "Cleaned."; exit 0; }
+[ -n "${2:-}" ] || usage
+num=$((10#$2)); nn=$(printf "%02d" "$num"); name="day$nn"; dir="days/$name"
+
+build() {
+  [ -d "$dir" ] || { echo "No $dir yet; run ./aoc new $num" >&2; exit 1; }
+  rm -f "_build/bin/$name"
+  local log="_build/last-build.log"; mkdir -p _build
+  # </dev/null: if a library is missing, the compiler asks for its project file
+  # on stdin; without this it would wait there, silently, forever.
+  dylan-compiler -build "$name" < /dev/null > "$log" 2>&1 || true
+  # Show only warnings/errors (with their source context), not progress chatter.
+  grep -vE '^(Open Dylan|Opened project|Processing library|Opening|Loading|Updating|Linking|Compiling|Saving|Measuring|Computing|Checking|Performing|Generating|Optimizing|Preparing|Initializing|Running|Database|Cleaning|Building|Build of|warning: no debug symbols)' "$log" \
+    | grep -v '^[[:space:]]*$' || true
+  [ -x "_build/bin/$name" ] || { echo "Build failed (full log: $log)" >&2; exit 1; }
+}
+
+case "$cmd" in
+  new)
+    [ -e "$dir" ] && { echo "$dir already exists" >&2; exit 1; }
+    mkdir -p "$dir"
+    for f in templates/*; do
+      sed -e "s/dayNN/$name/g" -e "s/DAYNUM/$num/g" "$f" > "$dir/$(basename "$f" | sed "s/dayNN/$name/")"
+    done
+    echo "abstract://dylan/$dir/$name.lid" > "registry/generic/$name"
+    touch "inputs/$name-example.txt"
+    echo "Created $dir — paste the example into inputs/$name-example.txt"
+    ;;
+  fetch)
+    [ -f .session ] || { echo "Put your adventofcode.com session cookie in .session" >&2; exit 1; }
+    # AoC asks automated tools to identify themselves; set AOC_USER_AGENT to
+    # something with your repo URL or contact address.
+    curl -fsS -A "${AOC_USER_AGENT:-aoc-dylan-helper (personal script)}" \
+      -H "Cookie: session=$(tr -d '[:space:]' < .session)" \
+      -o "inputs/$name.txt" "https://adventofcode.com/2026/day/$num/input"
+    echo "Saved inputs/$name.txt ($(wc -l < "inputs/$name.txt" | tr -d ' ') lines)"
+    ;;
+  build) build ;;
+  run)   build; time "_build/bin/$name" "${3:-inputs/$name.txt}" ;;
+  ex)    build; "_build/bin/$name" "inputs/$name-example${3:-}.txt" ;;
+  debug)
+    # Run under lldb; on an unhandled error, print a backtrace with file:line.
+    build
+    lldb -b -o "breakpoint set -n default-last-handler" -o run -o bt -o continue \
+         -- "_build/bin/$name" "${3:-inputs/$name.txt}" < /dev/null 2>&1 \
+      | sed -nE \
+          -e '/^ *\*? *frame #[0-9]+: /{s/^ *\*? *frame #[0-9]+: 0x[0-9a-f]+ [^`]*`//; s/\(([^()]|\([^()]*\))*\)//; /\.dylan:/{s/^([^ ]+) at (.*)$/  \1  (\2)/; p;}; d;}' \
+          -e '/^(\(lldb\)|Breakpoint |Process |Target |warning: This version|Current executable|\* thread|-> |   +[0-9]+ |\* +frame|Executing|warning: .*dSYM|note: This address is not associated|error: Command requires a process|(error|warning): .*(no process|Process must)|\s*$)/d' \
+          -e 'p' \
+      | awk '!(/^  [^ ]+  \(/ && seen[$0]++)'
+    ;;
+  *) usage ;;
+esac

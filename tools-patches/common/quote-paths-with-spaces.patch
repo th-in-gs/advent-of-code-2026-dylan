@@ -1,0 +1,28 @@
+--- a/mini-jambase.jam
++++ b/mini-jambase.jam
+@@ -266,12 +266,12 @@
+ 
+ actions Cc
+ {
+-  $(CC) -c -o "$(<)" $(CCFLAGS) $(CCDEFS) $(CCHDRS) "$(>)"
++  $(CC) -c -o "$(<)" $(CCFLAGS) $(CCDEFS) $(CCHDRS:Q) "$(>)"
+ }
+ 
+ actions C++
+ {
+-  $(C++) -c -o "$(<)" $(C++FLAGS) $(CCDEFS) $(CCHDRS) "$(>)"
++  $(C++) -c -o "$(<)" $(C++FLAGS) $(CCDEFS) $(CCHDRS:Q) "$(>)"
+ }
+ 
+ actions Chmod1
+--- a/posix-build.jam
++++ b/posix-build.jam
+@@ -92,7 +92,7 @@
+   RTCLIBS_llvm ?= $(LLVM_GC_LIBS) ;
+ }
+ 
+-LINKFLAGS += -L$(SYSTEM_LIBDIR)/runtime/$(RUNTIMEDIR)/ ;
++LINKFLAGS += -L\"$(SYSTEM_LIBDIR)/runtime/$(RUNTIMEDIR)/\" ;
+ 
+ # These are passed to the link rules by way of the dylan.lid file
+ rtlibs  ?= $(RTOBJS_$(COMPILER_BACK_END)) ;

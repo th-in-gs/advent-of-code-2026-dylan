@@ -1,0 +1,12 @@
+--- a/posix-build.jam
++++ b/posix-build.jam
+@@ -25,6 +25,9 @@
+   SEARCH_SOURCE ?= . ;
+ }
+ 
++# Let executables find the prebuilt system libraries in the release.
++LINKFLAGSEXE += -Wl,-rpath,\"$(SYSTEM_LIBDIR)\" ;
++
+ #
+ # Configuration variables
+ #
