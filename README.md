@@ -54,7 +54,8 @@ Write `part1` / `part2` taking the raw input text and returning an answer
 
 - `input-lines(text)` — lines, trailing blank dropped
 - `input-paragraphs(text)` — blank-line separated groups of lines
-- `split-whitespace(s)`, `parse-ints(s)` — every (signed) integer in a string
+- `split-whitespace(s)` — the whitespace-separated words of a string
+- `parse-ints(s)` — every (signed) integer in a string
 - `run-day(n, part1, part2)` — the entry point; answers print in decimal
 - `run-day(n, part1, part2, parse: f)` — call `f(text)` once and pass its
   result to both parts instead of the text; if `f` returns `values(a, b)`,
