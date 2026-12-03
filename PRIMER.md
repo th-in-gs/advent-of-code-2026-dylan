@@ -123,7 +123,7 @@ end;
 Other parameter kinds: `#rest args` (varargs, a sequence) and `#key`
 with no default (it'll be `#f`). Functions are first class: `\+` is the `+`
 function, `curry(\*, 10)` partially applies, and `method (x) ... end` is a
-closure.
+closure (more in "Functions as values" below).
 
 Inner helper functions, which can see the enclosing variables:
 
@@ -259,6 +259,32 @@ symbols. For strings or `vector(x, y)` members, use a table whose values are
 let seen = make(<equal-table>);
 seen[vector(0, 0)] := #t;
 element(seen, vector(0, 0), default: #f)     // #t
+```
+
+## Functions as values
+
+`method (args) ... end` is an inline function (a closure), and `\op` turns
+an operator into a function value:
+
+```dylan
+// sort's test: is a strict "comes before" function. There's no key:, so
+// compare the keys in the test. Add stable: #t to keep ties in order.
+sort(words, test: method (a, b) a.size < b.size end)   // shortest first
+sort(pairs, test: method (a, b) a[1] > b[1] end)       // by 2nd element, descending
+
+map(curry(\+, 10), #(1, 2))            // #(11, 12): curry fixes the first args
+map(rcurry(\-, 1), #(1, 2))            // #(0, 1): rcurry fixes the last args
+compose(abs, \-)(3, 10)                // 7: abs(3 - 10)
+choose(complement(even?), xs)          // the odd ones
+choose(conjoin(positive?, even?), xs)  // both tests; disjoin = either
+always(0)                              // ignores its arguments, returns 0
+reduce(method (total, w) total + w.size end, 0, words)
+
+define function adder (n) => (f :: <function>)
+  method (x) x + n end                 // returns a closure over n
+end;
+let add3 = adder(3);
+add3(4)                                // 7: call it like any function
 ```
 
 ## Strings and characters
