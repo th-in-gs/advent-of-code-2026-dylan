@@ -15,6 +15,7 @@ Usage: ./aoc <command> [day] [args]
   build <day>         Compile days/dayNN
   run   <day> [file]  Build and run (default input: inputs/dayNN.txt)
   ex    <day> [n]     Build and run on inputs/dayNN-example[n].txt
+                      (no n: run every dayNN-example*.txt in turn)
   debug <day> [file]  Run under the debugger; on an error, show file:line backtrace
   clean               Remove all build output (_build)
 USAGE
@@ -47,8 +48,8 @@ case "$cmd" in
       sed -e "s/dayNN/$name/g" -e "s/DAYNUM/$num/g" "$f" > "$dir/$(basename "$f" | sed "s/dayNN/$name/")"
     done
     echo "abstract://dylan/$dir/$name.lid" > "registry/generic/$name"
-    touch "inputs/$name-example.txt"
-    echo "Created $dir — paste the example into inputs/$name-example.txt"
+    touch "inputs/$name-example1.txt"
+    echo "Created $dir — paste the example into inputs/$name-example1.txt"
     ;;
   fetch)
     [ -f .session ] || { echo "Put your adventofcode.com session cookie in .session" >&2; exit 1; }
@@ -61,7 +62,22 @@ case "$cmd" in
     ;;
   build) build ;;
   run)   build; time "_build/bin/$name" "${3:-inputs/$name.txt}" ;;
-  ex)    build; "_build/bin/$name" "inputs/$name-example${3:-}.txt" ;;
+  ex)
+    build
+    if [ -n "${3:-}" ]; then
+      "_build/bin/$name" "inputs/$name-example$3.txt"
+    else
+      # Every example, in numeric order: example1, example2, ... example10, ...
+      files=$(ls inputs/"$name"-example*.txt 2>/dev/null \
+        | sed -E 's/.*-example([0-9]*)\.txt$/\1 &/' | sort -n | cut -d' ' -f2-)
+      [ -n "$files" ] || { echo "No inputs/$name-example*.txt files" >&2; exit 1; }
+      [ "$(echo "$files" | wc -l)" -eq 1 ] && exec "_build/bin/$name" "$files"
+      while IFS= read -r f; do
+        echo "== $(basename "$f")"
+        "_build/bin/$name" "$f" || echo "(exited with status $?)"
+      done <<< "$files"
+    fi
+    ;;
   debug)
     # Run under lldb; on an unhandled error, print a backtrace with file:line.
     build
