@@ -405,7 +405,7 @@ let n = block () string-to-integer(s) exception (e :: <error>) -1 end;
 *before* any `exception` clauses. (In my tests, `cleanup` didn't run in a block
 that also had an `exception` clause, so put them in separate nested blocks.)
 
-## Printing
+## Printing and logging
 
 ```dylan
 format-out("Part 1: %d\n", n);       // printf to stdout
@@ -421,6 +421,37 @@ and write to `stream` with `format` (needs `use print;`).
 
 Output from `run-day` is flushed for you. When debugging a crash, `force-out()`
 after your prints makes sure they actually appear.
+
+## Debug
+
+`format-err` is `format-out` for stderr, and it's already imported, so you
+can log without touching the answer lines on stdout:
+
+```dylan
+format-err("step %d: pos=%= queue=%=\n", i, pos, queue);
+```
+
+`./aoc run 3 2>/dev/null` then hides the logging (along with the timing).
+
+**Both streams are buffered**, even in a terminal, and an unhandled error
+throws away whatever hasn't been written yet. So if you're logging to find
+a crash, call `force-err()` after each message, or you'll see the error and
+none of the logging that led up to it. Because the two streams are buffered
+separately, stdout and stderr lines can also come out in a different order
+from the one they were written in.
+
+To switch logging on and off without deleting it, guard it with a flag:
+
+```dylan
+define variable *debug?* = #f;
+...
+if (*debug?*) format-err("visiting %=\n", state); force-err() end;
+```
+
+`assert(x > 0, "x was %d", x)` stops with your message if the condition is
+false. For a file:line backtrace of where an error happened, use
+`./aoc debug <day>`. (`debug-message` from `common-dylan` sounds useful, but
+it printed nothing at all when I tried it in a normal run.)
 
 ## Numbers
 
