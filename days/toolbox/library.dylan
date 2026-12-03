@@ -11,6 +11,7 @@ define library toolbox
   use strings;
   use collections;
   use aoc;
+  use c-ffi;
   export toolbox;
 end library toolbox;
 
@@ -24,6 +25,8 @@ define module toolbox
   use table-extensions;
   use set;
   use aoc;
+  use c-ffi;
+  export debug-log, debug-log-line;
   // export
   //   my-function, <my-class>;
 end module toolbox;
