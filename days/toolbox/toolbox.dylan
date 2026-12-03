@@ -55,50 +55,57 @@ static bool being_debugged(void) {
 }
 */
 
-define constant being-debugged? =
-  begin
-    let cached = #"unknown";
-  
-    method () => (debugging? :: <boolean>)
-      if (cached == #"unknown")
-        let flags :: <machine-word> = as(<machine-word>, 0);
-        with-stack-structure (mib :: <C-int*>, element-count: 4)
-          mib[0] := C-CTL-KERN();
-          mib[1] := C-KERN-PROC();
-          mib[2] := C-KERN-PROC-PID();
-          mib[3] := C-getpid();
+define variable *cached-being-debugged?* = #"unknown";
+define function cache-being-debugged () => ()
+  let flags :: <machine-word> = as(<machine-word>, 0);
+  with-stack-structure (mib :: <C-int*>, element-count: 4)
+    mib[0] := C-CTL-KERN();
+    mib[1] := C-KERN-PROC();
+    mib[2] := C-KERN-PROC-PID();
+    mib[3] := C-getpid();
           
-          with-stack-structure (info :: <C-unsigned-char*>, element-count: C-kinfo-proc-size())
-            with-stack-structure (size :: <C-size-t*>, element-count: 1)
-              size[0] := C-kinfo-proc-size();
-              let status = C-sysctl(mib, 4, info, size, null-pointer(<C-void*>), 0);
-              if (zero?(status))
-                flags := c-int-at(info, byte-index: C-p-flag-offset());
-              end if;
-            end with-stack-structure;
-          end with-stack-structure;
-        end with-stack-structure;
+    with-stack-structure (info :: <C-unsigned-char*>, element-count: C-kinfo-proc-size())
+      with-stack-structure (size :: <C-size-t*>, element-count: 1)
+        size[0] := C-kinfo-proc-size();
+        let status = C-sysctl(mib, 4, info, size, null-pointer(<C-void*>), 0);
+        if (zero?(status))
+          flags := c-int-at(info, byte-index: C-p-flag-offset());
+        end if;
+      end with-stack-structure;
+    end with-stack-structure;
+  end with-stack-structure;
         
-        cached := ~zero?(%logand(flags, C-P-TRACED()))
-      end if;
+  *cached-being-debugged?* := ~zero?(%logand(flags, C-P-TRACED()));
+end function;
+
+define inline function being-debugged? () => (debugging? :: <boolean>)
+  if (*cached-being-debugged?* == #"unknown")
+    cache-being-debugged();
+  end if;
       
-      cached
-    
-    end method;
-  end begin;
-
-define function debug-log (format-string :: <string>, #rest args) => ()
-  if (being-debugged?())
-    apply(format-err, format-string, args);
-    force-err();
-  end if;
+  *cached-being-debugged?*
 end function;
 
-define function debug-log-line (format-string :: <string>, #rest args) => ()
-  if (being-debugged?())
-    apply(format-err, format-string, args);
-    format-err("\n");
-    force-err();
-  end if;
+define function do-debug-log (format-string :: <string>, #rest args) => ()
+  apply(format-err, format-string, args);
+  force-err();
 end function;
+
+define function do-debug-log-line (format-string :: <string>, #rest args) => ()
+  apply(format-err, format-string, args);
+  format-err("\n");
+  force-err();
+end function;
+
+define macro when-debugging
+  { when-debugging ?:body end } => { if (being-debugged?()) ?body end if }
+end macro;
+
+define macro debug-log
+  { debug-log(?args:*) } => { when-debugging do-debug-log(?args) end when-debugging }
+end macro;
+
+define macro debug-log-line
+  { debug-log-line(?args:*) } => { when-debugging do-debug-log-line(?args) end when-debugging }
+end macro;
 

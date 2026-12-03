@@ -26,7 +26,7 @@ define module toolbox
   use set;
   use aoc;
   use c-ffi;
-  export debug-log, debug-log-line;
+  export debug-log, debug-log-line, when-debugging;
   // export
   //   my-function, <my-class>;
 end module toolbox;
