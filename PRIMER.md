@@ -58,7 +58,8 @@ with a few Lisp habits:
    `if (x) foo() end; bar()`. A trailing one before `end`, `else` or
    `exception` is optional. `let` always needs one, because everything after
    it in the body is its scope. `;;` is an error. Simple habit: `;` after
-   every statement and every `end`.
+   every statement and every `end`, except on a body's final expression
+   when it's the value being returned (`a + b` at the end of a function).
 7. **"Serious warning" still produces an executable.** An undefined name becomes
    a runtime error when that line runs. Read the warnings before running.
 8. **Plain `<table>` compares keys by identity (`==`).** Fine for integers,
@@ -113,7 +114,7 @@ let (q, r) = divmod(17, 5);             // 3, 2
 define function first-negative (xs) => (found)
   block (return)
     for (x in xs)
-      if (x < 0) return(x) end
+      if (x < 0) return(x) end;
     end;
     #f
   end
@@ -323,7 +324,7 @@ Building strings:
 ```dylan
 format-to-string("%d-%s", 1, "x")     // like sprintf
 with-output-to-string (stream)        // like NSMutableString / io.StringIO
-  for (i from 1 to 3) format(stream, "%d,", i) end
+  for (i from 1 to 3) format(stream, "%d,", i) end;
 end
 ```
 
@@ -548,8 +549,8 @@ define function find-char (lines :: <sequence>, target :: <character>) => (pos)
   block (return)
     for (line in lines, y from 0)
       for (ch in line, x from 0)
-        if (ch = target) return(vector(y, x)) end
-      end
+        if (ch = target) return(vector(y, x)) end;
+      end;
     end;
     error("no %c in grid", target)
   end
@@ -576,8 +577,8 @@ define function shortest-path (text :: <string>) => (steps :: false-or(<integer>
               & ~element(dist, next, default: #f))
           dist[next] := dist[pos] + 1;
           push-last(queue, next);
-        end
-      end
+        end;
+      end;
     end;
     #f    // unreachable
   end
