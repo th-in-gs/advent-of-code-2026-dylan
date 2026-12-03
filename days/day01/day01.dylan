@@ -22,30 +22,25 @@ define function parse (text :: <string>) => (ids-by-count :: <count-table>)
   ids-by-count
 end function;
 
-define function part1 (ids-by-count :: <count-table>) => (answer)
-  let first-three-ids-multiplied = 1;
+define function product-of-ids(ids-by-count :: <count-table>, number-to-multiply, #key after-sorting-with-test :: <function> = \>)
+  let ids-multiplied = 1;
   let count-of-ids-seen = 0;
-  for (count in sort(key-sequence(ids-by-count), test: \>), until: count-of-ids-seen = 3)
-    for (number in ids-by-count[count], until: count-of-ids-seen = 3)
+  for (count in sort(key-sequence(ids-by-count), test: after-sorting-with-test), until: count-of-ids-seen = 3)
+    for (number in ids-by-count[count], until: count-of-ids-seen = number-to-multiply)
       inc!(count-of-ids-seen);
-      first-three-ids-multiplied := first-three-ids-multiplied * number;
+      ids-multiplied := ids-multiplied * number;
     end for;
   end for;
     
-  first-three-ids-multiplied
+  ids-multiplied
+end function;
+
+define function part1 (ids-by-count :: <count-table>) => (answer)
+  product-of-ids(ids-by-count, 3);
 end function;
 
 define function part2 (ids-by-count :: <count-table>) => (answer)
-  let first-three-ids-multiplied = 1;
-  let count-of-ids-seen = 0;
-  for (count in sort(key-sequence(ids-by-count), test: \<), until: count-of-ids-seen = 3)
-    for (number in ids-by-count[count], until: count-of-ids-seen = 3)
-      inc!(count-of-ids-seen);
-      first-three-ids-multiplied := first-three-ids-multiplied * number;
-    end for;
-  end for;
-    
-  first-three-ids-multiplied
+  product-of-ids(ids-by-count, 3, after-sorting-with-test: \<)
 end function;
 
 run-day(1, part1, part2, parse: parse);
