@@ -66,6 +66,21 @@ Write `part1` / `part2` taking the raw input text and returning an answer
 Add more helpers to `common/` and list them in the `create` clause in
 `common/library.dylan`.
 
+## Your own shared code (`days/toolbox/`, module `toolbox`)
+
+For functions and classes of your own that you want to use on more than
+one day. It starts out empty, and new days already `use toolbox;`.
+
+1. Define things in `days/toolbox/toolbox.dylan` (or a new file, listed in
+   `days/toolbox/toolbox.lid`).
+2. Add each name to the `export` clause in `days/toolbox/library.dylan`.
+   For a class, export its slot getters too, plus `name-setter` for any
+   slot that days should be able to assign to.
+
+`./aoc run` rebuilds the toolbox when it changes. Days created before the
+toolbox existed need `use toolbox;` added to both the library and the
+module in their `library.dylan`.
+
 ## Big numbers
 
 `<integer>` is a 62-bit fixnum and overflow signals an error. If a puzzle needs

@@ -8,6 +8,7 @@ define library dayNN
   use generic-arithmetic;
   use big-integers;
   use aoc;                 // shared helpers in common/
+  use toolbox;             // your own shared code in days/toolbox/
 end library dayNN;
 
 define module dayNN
@@ -22,4 +23,5 @@ define module dayNN
   use table-extensions;
   use set;                 // <object-set>
   use aoc;
+  use toolbox;
 end module dayNN;
