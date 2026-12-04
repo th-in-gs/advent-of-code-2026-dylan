@@ -77,7 +77,8 @@ define function answer-string (answer) => (s :: <string>)
   end
 end function;
 
-// Standard entry point: `dayNN [input-file]`. Defaults to inputs/dayNN.txt.
+// Standard entry point: `dayNN [input-file [part]]`. Defaults to
+// inputs/dayNN.txt; `part` (1 or 2) runs just that part.
 //
 // By default part1 and part2 each get the input text. With `parse:`, the
 // parse function is called once on the text and whatever it returns is
@@ -95,11 +96,16 @@ define function run-day
                format-to-string("inputs/day%s.txt",
                                 integer-to-string(day, size: 2, fill: '0'))
              end;
+  let only-part = if (args.size > 1) args[1] else "" end;
   let (#rest parsed) = parse(read-input(path));
-  format-out("Part 1: %s\n", answer-string(apply(part1, parsed)));
-  force-out();
-  format-out("Part 2: %s\n", answer-string(apply(part2, parsed)));
-  force-out();
+  if (only-part ~= "2")
+    format-out("Part 1: %s\n", answer-string(apply(part1, parsed)));
+    force-out();
+  end;
+  if (only-part ~= "1")
+    format-out("Part 2: %s\n", answer-string(apply(part2, parsed)));
+    force-out();
+  end;
 end function;
 
 //// Tables keyed by value: #[1, 2] and vector(1, 2) find the same entry.
