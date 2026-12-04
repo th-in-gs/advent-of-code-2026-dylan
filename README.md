@@ -59,7 +59,9 @@ Write `part1` / `part2` taking the raw input text and returning an answer
 
 ## Shared helpers (`common/aoc.dylan`, module `aoc`)
 
-- `input-lines(text)` — lines, trailing blank dropped
+- `input-lines(text)` — a vector of lines, trailing blank dropped. Its declared
+  type tells the compiler each line is a `<byte-string>`, so `lines[y][x]` is
+  fast without type annotations
 - `input-paragraphs(text)` — blank-line separated groups of lines
 - `split-whitespace(s)` — the whitespace-separated words of a string
 - `parse-ints(s)` — every (signed) integer in a string
