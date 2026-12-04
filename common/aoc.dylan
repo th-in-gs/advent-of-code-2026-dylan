@@ -8,13 +8,19 @@ define function read-input (path :: <string>) => (text :: <string>)
   end
 end function;
 
-// The input as a sequence of lines, with any trailing empty line dropped.
-define function input-lines (text :: <string>) => (lines :: <sequence>)
+// A vector of lines. Declaring the element type lets the compiler infer
+// that each line is a <byte-string>, so code using input-lines needs no
+// type annotations to index lines[y][x] without generic dispatch.
+define constant <line-vector> = limited(<vector>, of: <byte-string>);
+
+// The input as a vector of lines, with any trailing empty line dropped.
+define function input-lines (text :: <string>) => (lines :: <line-vector>)
   let lines = split(text, '\n');
   while (~empty?(lines) & empty?(last(lines)))
     lines := copy-sequence(lines, end: lines.size - 1);
   end;
-  map(method (line) strip(line, test: curry(\=, '\r')) end, lines)
+  map-as(<line-vector>,
+         method (line) strip(line, test: curry(\=, '\r')) end, lines)
 end function;
 
 // Blank-line separated groups, each a sequence of lines.
