@@ -45,6 +45,7 @@ harmless `ModuleNotFoundError` from Debian's lldb package).
 ./aoc run 3          # build + run on inputs/day03.txt, timed
 ./aoc build 3        # just compile; warnings shown with source context
 ./aoc debug 3        # run under lldb; on a crash, show a file:line backtrace
+./aoc debug 3 ex 2   # the same, on an example (takes the same choices as ex)
 ./aoc clean          # remove _build/
 ```
 
