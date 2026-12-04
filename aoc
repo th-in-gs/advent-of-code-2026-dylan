@@ -20,15 +20,23 @@ Usage: ./aoc <command> [day] [args]
                       dayNN-example*.txt and part 2 on those instead
   ex    <day> p2 [n]  Run part 2 on inputs/dayNN-part2-example[n].txt
   debug <day> [file]  Run under the debugger; on an error, show file:line backtrace
-  debug <day> ex [p2] [n]
+  debug run <day> [file]
+                      The same
+  debug ex <day> [p2] [n]
                       Debug on the examples, chosen as for ex
-  clean              Remove all build output (_build)
+  clean             Remove all build output (_build)
 USAGE
   exit 1
 }
 
 cmd="${1:-}"; [ -n "$cmd" ] || usage
 [ "$cmd" = clean ] && { rm -rf "$ROOT/_build"; echo "Cleaned."; exit 0; }
+# 'debug ex 3 ...' / 'debug run 3 ...': debug that command; the rest of the
+# arguments then line up as they would for it.
+mode=run
+if [ "$cmd" = debug ] && { [ "${2:-}" = ex ] || [ "${2:-}" = run ]; }; then
+  mode=$2; shift
+fi
 [ -n "${2:-}" ] || usage
 num=$((10#$2)); nn=$(printf "%02d" "$num"); name="day$nn"; dir="days/$name"
 
@@ -144,8 +152,8 @@ case "$cmd" in
     each_run ex_run
     ;;
   debug)
-    if [ "${3:-}" = ex ]; then
-      example_runs "${@:4}"
+    if [ "$mode" = ex ]; then
+      example_runs "${@:3}"
     else
       runs="- ${3:-inputs/$name.txt}"
     fi
