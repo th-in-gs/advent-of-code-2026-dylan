@@ -40,8 +40,8 @@ harmless `ModuleNotFoundError` from Debian's lldb package).
 ./aoc fetch 3        # download your input (needs .session, see below)
 ./aoc ex 3           # build + run on each inputs/day03-example*.txt in turn
 ./aoc ex 3 2         # build + run on just inputs/day03-example2.txt
-./aoc ex 3 p2        # run part 2 on each inputs/day03-part2-example*.txt
-./aoc ex 3 p2 2      # run part 2 on just inputs/day03-part2-example2.txt
+./aoc ex 3 p2        # run part 2 only, on each example in turn
+./aoc ex 3 p2 2      # run part 2 only, on just example 2
 ./aoc run 3          # build + run on inputs/day03.txt, timed
 ./aoc build 3        # just compile; warnings shown with source context
 ./aoc debug 3        # run under lldb; on a crash, show a file:line backtrace
@@ -53,6 +53,8 @@ If part 2 comes with its own examples, save them as
 `inputs/day03-part2-example1.txt`, `...-example2.txt` and so on. Once those
 exist, `./aoc ex 3` runs part 1 only on the `day03-example*.txt` files and
 part 2 only on the `part2` ones, and `./aoc ex 3 2` runs just part 1.
+`p2` uses the `part2` examples when there are any, and the plain ones
+otherwise.
 
 Each day is its own Dylan library: `days/dayNN/{dayNN.lid,library.dylan,dayNN.dylan}`.
 Write `part1` / `part2` taking the raw input text and returning an answer
