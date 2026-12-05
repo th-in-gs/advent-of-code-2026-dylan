@@ -9,7 +9,7 @@ define function find-repeater (potential-repeater :: <string>, rest-of-sequence 
     local method matches-at? (i :: <integer>) => (matches? :: <boolean>)
       let character-in-sequence = rest-of-sequence[i];
       character-in-sequence = potential-repeater[modulo(i, potential-repeater.size)]
-        | character-in-sequence = '?'
+      | character-in-sequence = '?'
     end method;
 
     if (potential-repeater.size > 0 & every?(matches-at?, range(below: rest-of-sequence.size)))
@@ -19,21 +19,22 @@ define function find-repeater (potential-repeater :: <string>, rest-of-sequence 
     
       select (ch)
         ('r', 'o', 'y', 'g', 'b', 'v') =>
-          find-repeater(
-            add(potential-repeater, ch),
-            copy-sequence(rest-of-sequence, start: 1)
-          );
+          find-repeater(add(potential-repeater, ch),
+                        copy-sequence(rest-of-sequence, start: 1));
         otherwise =>
-          let repeaters = map-as(<vector>, method (ch)
-            find-repeater(
-              add(potential-repeater, ch),
-              copy-sequence(rest-of-sequence, start: 1)
-            )
-          end method,
-          "roygbv");
-          let shortest = reduce1(method (a, b) if (b.size < a.size) b else a end end,
-                                 repeaters);
-          shortest;
+          let repeaters = map-as(<vector>,
+                                 method (ch)
+                                   find-repeater(add(potential-repeater, ch),
+                                                 copy-sequence(rest-of-sequence, start: 1));
+                                 end method,
+                                 "roygbv");
+          let shortest = reduce1(
+            method (a, b)
+              if (b.size < a.size) b else a end
+            end,
+            repeaters);
+          shortest; !g
+          
       end select;
     end if;
   else
