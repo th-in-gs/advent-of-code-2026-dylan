@@ -41,47 +41,68 @@ with a few Lisp habits:
 
 ## Gotchas that will bite you on day 1
 
+### Syntax
+
 1. **Hyphens are part of identifiers.** `a-b` is one name. Write `a - b`.
    Same for most operators: put spaces around them.
-2. **Only `#f` is false.** `0`, `""`, `#()` and empty vectors are all *true*.
-   Write `if (empty?(xs))`, `if (n = 0)`, never `if (n)`.
-3. **No integer `/`.** `7 / 2` is a compile-time warning and a runtime error.
-   Use `floor/(7, 2)` → `3, 1` (two values!), `truncate/`, or `7 / 2.0`.
-4. **Integers are 62-bit** and overflow is an *error*, not wraparound. For
-   bigger numbers see "Big numbers" in the README.
-5. **Lots of short names are already taken.** `add`, `remove`, `size`, `first`,
-   `last`, `head`, `tail`, `max`, `min`, `reverse`, `sort`, `element`, `range`...
-   Defining `define function add (...)` fails with *"Attempt to define
-   variable {add in dylan} owned by another library"*.
-6. **Semicolons separate, they don't terminate.** They're required between
+2. **Semicolons separate, they don't terminate.** They're required between
    statements and between top-level definitions, *including after an `end`*:
    `if (x) foo() end; bar()`. A trailing one before `end`, `else` or
    `exception` is optional. `let` always needs one, because everything after
    it in the body is its scope. `;;` is an error. Simple habit: `;` after
    every statement and every `end`, except on a body's final expression
    when it's the value being returned (`a + b` at the end of a function).
-7. **"Serious warning" still produces an executable.** An undefined name becomes
-   a runtime error when that line runs. Read the warnings before running.
-8. **Plain `<table>` compares keys by identity (`==`).** Fine for integers,
-   characters and symbols (`#"foo"`), wrong for strings and vectors. Use
-   `<string-table>` for string keys and this project's `<equal-table>` for
-   `vector(x, y)` keys.
-9. **Source files start with a header ended by a blank line.** The header is
+3. **Source files start with a header ended by a blank line.** The header is
    one or more `Keyword: value` lines (`Module:` is required; `Synopsis:`,
    `Author:` etc. are optional), like email headers. Forget the blank line
    and your first line of code is read as a header: "Badly formed file
    header", and nothing compiles.
-10. **Don't mutate literals.** `"hello"` and `#[1, 2]` are constants. The
-    language says modifying one is undefined, and Open Dylan lets you do it
-    silently, like writing to a C string literal. Copy first
-    (`copy-sequence("hello")`) or build with `make`/`vector`.
+4. **Dot syntax is only for one-argument calls.** `x.f` means `f(x)`, so
+   `v.size` and `p.head` are fine, but `s.add!(0)` means `add!(s)(0)`, which
+   calls `add!` with one argument and then calls the result with `0`. Write
+   `add!(s, 0)`.
+
+### Values
+
+5. **Only `#f` is false.** `0`, `""`, `#()` and empty vectors are all *true*.
+   Write `if (empty?(xs))`, `if (n = 0)`, never `if (n)`.
+6. **No integer `/`.** `7 / 2` is a compile-time warning and a runtime error.
+   Use `floor/(7, 2)` → `3, 1` (two values!), `truncate/`, or `7 / 2.0`.
+7. **Integers are 62-bit** and overflow is an *error*, not wraparound. For
+   bigger numbers see "Big numbers" in the README.
+8. **Don't mutate literals.** `"hello"` and `#[1, 2]` are constants. The
+   language says modifying one is undefined, and Open Dylan lets you do it
+   silently, like writing to a C string literal. Copy first
+   (`copy-sequence("hello")`) or build with `make`/`vector`.
+
+### The library
+
+9. **Lots of short names are already taken.** `add`, `remove`, `size`, `first`,
+   `last`, `head`, `tail`, `max`, `min`, `reverse`, `sort`, `element`, `range`...
+   Defining `define function add (...)` fails with *"Attempt to define
+   variable {add in dylan} owned by another library"*.
+10. **Plain `<table>` compares keys by identity (`==`).** Fine for integers,
+    characters and symbols (`#"foo"`), wrong for strings and vectors. Use
+    `<string-table>` for string keys and this project's `<equal-table>` for
+    `vector(x, y)` keys. The same goes for `<object-set>`, and for `member?`
+    unless you pass `test: \=`.
+11. **Use the result of a `!` function.** The `!` means the function *may*
+    modify its argument, not that the argument ends up holding the result.
+    `add!` on a list returns a new pair and leaves your variable unchanged.
+    Always write `x := add!(x, item)`, and the same for `sort!`, `reverse!`
+    and `concatenate!`.
+
+### The compiler
+
+12. **"Serious warning" still produces an executable.** An undefined name becomes
+    a runtime error when that line runs. Read the warnings before running.
 
 ## Naming conventions
 
 ```dylan
 <point>          // a class (the brackets are just part of the name)
 empty?           // predicate, returns a boolean
-sort!            // may mutate its argument (sort returns a new one)
+sort!            // may mutate its argument; use the result (gotcha 11)
 $max-size        // constant
 *verbose?*       // module-level variable
 width-setter     // what `p.width := 3` calls
@@ -122,9 +143,8 @@ end;
 ```
 
 Other parameter kinds: `#rest args` (varargs, a sequence) and `#key`
-with no default (it'll be `#f`). Functions are first class: `\+` is the `+`
-function, `curry(\*, 10)` partially applies, and `method (x) ... end` is a
-closure (more in "Functions as values" below).
+with no default (it'll be `#f`). Functions are first-class values; see
+"Functions as values" below.
 
 Inner helper functions, which can see the enclosing variables:
 
@@ -140,15 +160,14 @@ end;
 ways(80)                                // 37889062373143906
 ```
 
-Incrementing: there's no `++` or `+=`. Write `x := x + 1`, or use this
-project's `inc!(x)`, `inc!(x, 5)`, `dec!(x)`. They work on any assignable
-place: `inc!(v[i])`, `inc!(t[k])`, `inc!(p.count)`. Two caveats: the
-place is evaluated twice, so `inc!(v[next-index()])` calls
+(`a | b` returns `a` if it isn't `#f`, otherwise `b`. Like Python's `or`,
+and handy for memoisation, as above.)
+
+Incrementing: this project's `inc!(x)`, `inc!(x, 5)` and `dec!(x)` work on
+any assignable place: `inc!(v[i])`, `inc!(t[k])`, `inc!(p.count)`. Two
+caveats: the place is evaluated twice, so `inc!(v[next-index()])` calls
 `next-index` twice; and `inc!(t[k])` fails if `k` isn't in the table yet.
 For counting, use `t[k] := element(t, k, default: 0) + 1`.
-
-(`a | b` returns `a` if it isn't `#f`, otherwise `b`. Like Python's `or`,
-and handy for memoisation.)
 
 ## Control flow
 
@@ -203,6 +222,22 @@ until (queue-empty?) ... end
 To break out early, use `block (break) ... break() ... end` around the loop.
 To skip to the next iteration, put `block (continue) ... end` inside it.
 
+## Numbers
+
+```dylan
+modulo(-7, 3)      // 2  (Python's %)
+remainder(-7, 3)   // -1 (C's %)
+abs(-4)  max(a, b)  min(a, b)
+logand(12, 10)  logior(12, 10)  logxor(12, 10)  ash(1, 10)  // & | ^ <<
+logbit?(3, x)                         // is bit 3 set?
+round(2.6)  floor(x)  ceiling(x)  truncate(x)   // each also returns a remainder
+7 / 2.0                               // 3.5 (single float); 2.0d0 is a double
+sqrt(2.0d0)  sin(x)  log(x)           // from the `transcendentals` module
+gcd(a, b)  lcm(a, b)
+$maximum-integer                      // 2305843009213693951 (2^61 - 1)
+even?(n)  odd?(n)  zero?(n)  positive?(n)  negative?(n)
+```
+
 ## Collections
 
 ```dylan
@@ -212,7 +247,7 @@ make(<vector>, size: 10, fill: 0)
 #(1, 2, 3), list(1, 2, 3)         // linked list: head, tail, pair(x, lst)
 make(<stretchy-vector>)           // growable: std::vector / NSMutableArray / list
 make(<deque>)                     // push, pop, push-last, pop-last
-make(<table>)                     // hash map with identity keys (see gotcha 8)
+make(<table>)                     // hash map with identity keys (see gotcha 10)
 make(<string-table>)              // string keys
 make(<equal-table>)               // value keys, e.g. vector(x, y)  [this project]
 make(<priority-queue>)            // min-heap  [this project]
@@ -224,18 +259,25 @@ Common operations, which mostly work on every kind of sequence:
 
 ```dylan
 v[0]                 v[0] := 9            v.size            empty?(v)
-add!(sv, x)          // append to stretchy-vector (returns it)
+sv := add!(sv, x)    // append to stretchy-vector
 first(v)  last(v)    member?(8, v)        find-key(v, curry(\=, 8))   // index or #f
 map(method (x) x * 2 end, v)              // returns same kind of collection
 map(\-, #(10, 20), #(1, 2))               // multiple sequences: #(9, 18)
 choose(even?, v)                          // filter
 reduce(\+, 0, v)    reduce1(max, v)       // fold
 any?(pred, v)       every?(pred, v)       do(f, v)    // do = for side effects
-sort(v)  sort(v, test: \>)  sort!(v)
+sort(v)  sort(v, test: \>)  v := sort!(v)
 reverse(v)  concatenate(a, b)  copy-sequence(v, start: 1, end: 3)
 as(<vector>, some-list)                   // convert between collection types
 apply(min, v)                             // spread a sequence as arguments
 ```
+
+Argument order: the collection usually comes first, as in `add!(c, x)`,
+`remove!(c, x)`, `element(c, key)`, `position(c, x)` and `find-key(c, pred)`.
+There are two exceptions, both inherited from Lisp. Functions that take a
+function put it first (`map`, `do`, `choose`, `reduce`, `any?`, `every?`), and
+`member?(x, c)` puts the item first. If you get it wrong, the compiler warns
+"Invalid type for argument" and shows the expected signature.
 
 Tables:
 
@@ -251,10 +293,9 @@ for (n keyed-by word in counts) format-out("%s=%d\n", word, n) end;
 ```
 
 Sets: `make(<object-set>)` with `add!`, `member?`, `remove!`, `size` and
-`for (x in s)`. It needs `use set;` in your module (new days have it). Like
-`<table>` it compares by identity, so it's fine for integers, characters and
-symbols. For strings or `vector(x, y)` members, use a table whose values are
-`#t`:
+`for (x in s)`. It needs `use set;` in your module (new days have it). It
+compares by identity (gotcha 10), so for strings or `vector(x, y)` members use
+a table whose values are `#t`:
 
 ```dylan
 let seen = make(<equal-table>);
@@ -331,6 +372,105 @@ end
 `format` directives: `%d` integer, `%s` string or anything printable, `%c` character,
 `%=` debug representation (like Python's `repr` or Swift's `debugPrint`),
 `%%` a literal percent sign.
+
+## Printing and debugging
+
+```dylan
+format-out("Part 1: %d\n", n);       // printf to stdout
+format-out("%=\n", any-value);       // debug-print anything: #[1, 2], {deque of 1}...
+force-out();                         // flush
+```
+
+Out of the box, tables and sets print as an opaque `{<object-table> 1}`.
+The `aoc` library adds `print-object` methods so they show their contents,
+e.g. `{table 1 => {bit-set #[7, 9]} 2 => "two"}`. To do the same for your
+own classes, define `print-object (x :: <your-class>, stream :: <stream>)`
+and write to `stream` with `format` (needs `use print;`).
+
+`format-err` is `format-out` for stderr, and it's already imported, so you
+can log without touching the answer lines on stdout:
+
+```dylan
+format-err("step %d: pos=%= queue=%=\n", i, pos, queue);
+```
+
+`./aoc run 3 2>/dev/null` then hides the logging (along with the timing).
+
+**Both streams are buffered**, even in a terminal, and an unhandled error
+throws away whatever hasn't been written yet. Output from `run-day` is
+flushed for you, but if you're logging to find a crash, call `force-err()`
+(or `force-out()` for stdout) after each message, or you'll see the error
+and none of the logging that led up to it. Because the two streams are
+buffered separately, stdout and stderr lines can also come out in a
+different order from the one they were written in.
+
+To switch logging on and off without deleting it, guard it with a flag:
+
+```dylan
+define variable *debug?* = #f;
+...
+if (*debug?*) format-err("visiting %=\n", state); force-err() end;
+```
+
+`assert(x > 0, "x was %d", x)` stops with your message if the condition is
+false. For a file:line backtrace of where an error happened, use
+`./aoc debug <day>`. (`debug-message` from `common-dylan` sounds useful, but
+it printed nothing at all when I tried it in a normal run.)
+
+## Errors
+
+```dylan
+error("bad thing: %d", n);                  // throw (format-style message)
+
+block ()
+  risky();
+exception (e :: <error>)                    // catch
+  format-out("caught: %s\n", condition-to-string(e));
+end;
+
+let n = block () string-to-integer(s) exception (e :: <error>) -1 end;
+```
+
+`block` also takes a `cleanup` clause, which works like `finally` and goes
+*before* any `exception` clauses. (In my tests, `cleanup` didn't run in a block
+that also had an `exception` clause, so put them in separate nested blocks.)
+
+## Libraries and modules
+
+The two-level system is the main extra ceremony compared with Python or Swift:
+
+- A **library** is the unit of compilation, like a framework or package. It's
+  described by a `.lid` file and declared in `library.dylan` with `use other-library;`.
+- A **module** is a namespace inside a library. `use some-module;` imports its
+  names, like `import` or `using namespace`.
+
+So you need *both* the library and the module. That's why `library.dylan` in
+each day lists `use io;` (the library) *and* `use format-out;` (a module
+inside it). "Reference to undefined binding" for something that exists
+usually means a missing module `use`. To find where a name comes from, grep
+`.tools/opendylan/sources/`.
+
+What the day template imports for you:
+
+| Module                 | Gives you                                                                  |
+| ---------------------- | -------------------------------------------------------------------------- |
+| `common-dylan`         | the language, collections, numbers and functional tools                    |
+| `format`, `format-out` | `format-to-string`, `format-out`                                           |
+| `streams`              | `with-output-to-string`, `read-line`, ...                                  |
+| `transcendentals`      | `sqrt`, `sin`, `exp`, `log`, ...                                           |
+| `strings`              | `strip`, `starts-with?`, `find-substring`, `uppercase`, ...                |
+| `table-extensions`     | `<string-table>`, `tabling(...)` literal macro, hashing helpers            |
+| `set`                  | `<object-set>`                                                             |
+| `aoc`                  | this project's helpers (`input-lines`, `parse-ints`, `<equal-table>`, ...) |
+
+Others that are worth knowing about:
+
+- `collectors`: `collecting () ... collect(x) ... end` builds a list (or,
+  with `collecting (as <vector>)`, another collection type) as you loop. The
+  library is already there, so just add `use collectors;` to your module.
+- `regular-expressions`: add `use regular-expressions;` to both library and
+  module.
+- `big-integers` / `generic-arithmetic`: see README.
 
 ## Classes and generic functions (the bit that's actually different)
 
@@ -414,88 +554,6 @@ Compared with what you know:
 
 For AoC you often don't need classes at all. Vectors and tables go a long way.
 
-## Errors
-
-```dylan
-error("bad thing: %d", n);                  // throw (format-style message)
-
-block ()
-  risky();
-exception (e :: <error>)                    // catch
-  format-out("caught: %s\n", condition-to-string(e));
-end;
-
-let n = block () string-to-integer(s) exception (e :: <error>) -1 end;
-```
-
-`block` also takes a `cleanup` clause, which works like `finally` and goes
-*before* any `exception` clauses. (In my tests, `cleanup` didn't run in a block
-that also had an `exception` clause, so put them in separate nested blocks.)
-
-## Printing and logging
-
-```dylan
-format-out("Part 1: %d\n", n);       // printf to stdout
-format-out("%=\n", any-value);       // debug-print anything: #[1, 2], {deque of 1}...
-force-out();                         // flush
-```
-
-Out of the box, tables and sets print as an opaque `{<object-table> 1}`.
-The `aoc` library adds `print-object` methods so they show their contents,
-e.g. `{table 1 => {bit-set #[7, 9]} 2 => "two"}`. To do the same for your
-own classes, define `print-object (x :: <your-class>, stream :: <stream>)`
-and write to `stream` with `format` (needs `use print;`).
-
-Output from `run-day` is flushed for you. When debugging a crash, `force-out()`
-after your prints makes sure they actually appear.
-
-## Debug
-
-`format-err` is `format-out` for stderr, and it's already imported, so you
-can log without touching the answer lines on stdout:
-
-```dylan
-format-err("step %d: pos=%= queue=%=\n", i, pos, queue);
-```
-
-`./aoc run 3 2>/dev/null` then hides the logging (along with the timing).
-
-**Both streams are buffered**, even in a terminal, and an unhandled error
-throws away whatever hasn't been written yet. So if you're logging to find
-a crash, call `force-err()` after each message, or you'll see the error and
-none of the logging that led up to it. Because the two streams are buffered
-separately, stdout and stderr lines can also come out in a different order
-from the one they were written in.
-
-To switch logging on and off without deleting it, guard it with a flag:
-
-```dylan
-define variable *debug?* = #f;
-...
-if (*debug?*) format-err("visiting %=\n", state); force-err() end;
-```
-
-`assert(x > 0, "x was %d", x)` stops with your message if the condition is
-false. For a file:line backtrace of where an error happened, use
-`./aoc debug <day>`. (`debug-message` from `common-dylan` sounds useful, but
-it printed nothing at all when I tried it in a normal run.)
-
-## Numbers
-
-```dylan
-modulo(-7, 3)      // 2  (Python's %)
-remainder(-7, 3)   // -1 (C's %)
-abs(-4)  max(a, b)  min(a, b)
-logand(12, 10)  logior(12, 10)  logxor(12, 10)  ash(1, 10)  // & | ^ <<
-logbit?(3, x)                         // is bit 3 set?
-round(2.6)  floor(x)  ceiling(x)  truncate(x)   // each also returns a remainder
-7 / 2.0                               // 3.5 (single float); 2.0d0 is a double
-sqrt(2.0d0)  sin(x)  log(x)           // from the `transcendentals` module
-gcd(a, b)  lcm(a, b)
-$maximum-integer                      // 2305843009213693951 (2^61 - 1)
-even?(n)  odd?(n)  zero?(n)  positive?(n)  negative?(n)
-```
-
 ## Macros (briefly)
 
 Dylan has hygienic, pattern-based macros. Most of the language (`for`,
@@ -508,37 +566,6 @@ define macro swap!
     => { let tmp = ?a; ?a := ?b; ?b := tmp; }
 end macro;
 ```
-
-## Libraries and modules
-
-The two-level system is the main extra ceremony compared with Python or Swift:
-
-- A **library** is the unit of compilation, like a framework or package. It's
-  described by a `.lid` file and declared in `library.dylan` with `use other-library;`.
-- A **module** is a namespace inside a library. `use some-module;` imports its
-  names, like `import` or `using namespace`.
-
-So you need *both* the library and the module. That's why `library.dylan` in
-each day lists `use io;` (the library) *and* `use format-out;` (a module
-inside it). "Reference to undefined binding" for something that exists
-usually means a missing module `use`. To find where a name comes from, grep
-`.tools/opendylan/sources/`.
-
-What the day template imports for you:
-
-| Module                 | Gives you                                                                  |
-| ---------------------- | -------------------------------------------------------------------------- |
-| `common-dylan`         | the language plus everything in the sections above                         |
-| `format`, `format-out` | `format-to-string`, `format-out`                                           |
-| `streams`              | `with-output-to-string`, `read-line`, ...                                  |
-| `transcendentals`      | `sqrt`, `sin`, `exp`, `log`, ...                                           |
-| `strings`              | `strip`, `starts-with?`, `find-substring`, `uppercase`, ...                |
-| `table-extensions`     | `<string-table>`, `tabling(...)` literal macro, hashing helpers            |
-| `set`                  | `<object-set>`                                                             |
-| `aoc`                  | this project's helpers (`input-lines`, `parse-ints`, `<equal-table>`, ...) |
-
-Others that are worth knowing about: `regular-expressions` (add `use regular-expressions;` to both
-library and module), and `big-integers` / `generic-arithmetic` (see README).
 
 ## A complete worked example: BFS on a grid
 
