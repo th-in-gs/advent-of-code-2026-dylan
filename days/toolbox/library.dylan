@@ -27,6 +27,7 @@ define module toolbox
   use aoc;
   use c-ffi;
   export debug-log, debug-log-line, when-debugging;
+  export flat-map;
   // export
   //   my-function, <my-class>;
 end module toolbox;

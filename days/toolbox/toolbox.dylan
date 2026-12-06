@@ -109,3 +109,8 @@ define macro debug-log-line
   { debug-log-line(?args:*) } => { when-debugging do-debug-log-line(?args) end when-debugging }
 end macro;
 
+define function flat-map (f :: <function>, sequence :: <sequence>) => (result :: <sequence>)
+  apply(concatenate-as, type-for-copy(sequence), #(), map-as(<list>, f, sequence))
+end function;
+
+
