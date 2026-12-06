@@ -20,7 +20,7 @@ define function press-button (display :: <integer>, label :: <string>) => (new-d
       select (label[1])
         'b' => floor/(display, 10);
         otherwise =>
-          string-to-integer(map(method (c) if (c == label[1]) label[4] else c end end,
+          string-to-integer(map(method (c :: <character>) if (c == label[1]) label[4] else c end end,
                                 integer-to-string(display)));
       end select;
   end select
@@ -30,12 +30,12 @@ define function run-sequence (button-presses :: <list>) => (display :: <integer>
   reduce(press-button, 0, button-presses)
 end function;
 
-define function all-orders-of (items :: <collection>, length :: <integer>) => (sequences :: <list>)
+define function all-orders-of (items :: <sequence>, length :: <integer>) => (sequences :: <list>)
   let item-sequences = list(#());
-  
-  for(i :: <integer> from 1 to length)
+
+  for(i from 1 to length)
     item-sequences := concatenate!(item-sequences,
-                                   (flat-map(method (item-sequence)
+                                   (flat-map(method (item-sequence :: <list>)
                                                map-as(<list>, rcurry(pair, item-sequence), items)
                                              end,
                                              item-sequences)));
@@ -44,7 +44,7 @@ define function all-orders-of (items :: <collection>, length :: <integer>) => (s
   item-sequences
 end function;
 
-define function all-orders-of-under (items :: <collection>, under :: <integer>) => (sequences :: <list>, numbers :: <object-set>)
+define function all-orders-of-under (items :: <sequence>, under :: <integer>) => (sequences :: <list>, numbers :: <object-set>)
   let seen-outputs = make(<object-set>);
   seen-outputs := add!(seen-outputs, 0);
   
@@ -76,7 +76,7 @@ define function all-orders-of-under (items :: <collection>, under :: <integer>) 
   values(item-sequences, seen-outputs)
 end function;
 
-define function part1 (text :: <string>) => (answer)
+define function part1 (text :: <string>) => (answer :: <integer>)
   let operations = split(strip(text), ' ');
 
   debug-log-line("Operations: %=", operations);
@@ -85,7 +85,7 @@ define function part1 (text :: <string>) => (answer)
   
   debug-log-line("Orders: %=", all-orders);
   
-  let outputs :: <table> = make(<table>);
+  let outputs = make(<table>);
   
   for(sequence in all-orders)
     let answer = run-sequence(sequence);
@@ -103,7 +103,7 @@ define function part1 (text :: <string>) => (answer)
   reduce(\+, 0, sort(key-sequence(outputs)))
 end function;
 
-define function part2 (text :: <string>) => (answer)
+define function part2 (text :: <string>) => (answer :: <integer>)
   let operations = split(strip(text), ' ');
 
   let (all-orders, all-outputs) = all-orders-of-under(operations, 10000);
