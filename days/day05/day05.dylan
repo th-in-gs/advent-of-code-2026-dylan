@@ -45,9 +45,14 @@ define function all-orders-of (items :: <sequence>, length :: <integer>) => (seq
 end function;
 
 define function all-orders-of-under (items :: <sequence>, under :: <integer>) => (sequences :: <list>, numbers :: <object-set>)
+
+  // Potential optimization: instead of storing outputs and sequences
+  // separately, store a table of outputs -> sequence. Then we only need to
+  // press-button on the existing output when we try to
+  // extend a sequence.
+  
   let seen-outputs = make(<object-set>);
   seen-outputs := add!(seen-outputs, 0);
-  
   let previously-new-sequences = list(#());
   
   let item-sequences = collecting()
@@ -100,7 +105,7 @@ define function part1 (text :: <string>) => (answer :: <integer>)
     end for;
   end when-debugging;
 
-  reduce(\+, 0, sort(key-sequence(outputs)))
+  reduce(\+, 0, key-sequence(outputs))
 end function;
 
 define function part2 (text :: <string>) => (answer :: <integer>)
@@ -108,7 +113,7 @@ define function part2 (text :: <string>) => (answer :: <integer>)
 
   let (all-orders, all-outputs) = all-orders-of-under(operations, 10000);
 
-  reduce(\+, 0, sort(key-sequence(all-outputs)))
+  reduce(\+, 0, key-sequence(all-outputs))
 end function;
 
 run-day(5, part1, part2);
