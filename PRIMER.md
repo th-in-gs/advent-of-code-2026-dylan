@@ -44,7 +44,9 @@ with a few Lisp habits:
 ### Syntax
 
 1. **Hyphens are part of identifiers.** `a-b` is one name. Write `a - b`.
-   Same for most operators: put spaces around them.
+   Same for most operators: put spaces around them. `!` can be part of a
+   name too, so `!empty?(xs)` isn't "not empty" but a call to an undefined
+   function called `!empty?`. Dylan's "not" is `~`: `~empty?(xs)`.
 2. **Semicolons separate, they don't terminate.** They're required between
    statements and between top-level definitions, *including after an `end`*:
    `if (x) foo() end; bar()`. A trailing one before `end`, `else` or
@@ -90,11 +92,22 @@ with a few Lisp habits:
     modify its argument, not that the argument ends up holding the result.
     `add!` on a list returns a new pair and leaves your variable unchanged.
     Always write `x := add!(x, item)`, and the same for `sort!`, `reverse!`
-    and `concatenate!`.
+    and `concatenate!`. The deque operations are the exception: `push`,
+    `pop`, `push-last` and `pop-last` always change the deque in place and
+    return the *element*, so `q := push-last(q, x)` replaces your queue
+    with `x`. Just write `push-last(q, x);`.
+12. **`limited` vectors are strictly typed; `limited` tables aren't checked.**
+    `make(limited(<stretchy-vector>, of: <integer>))` makes a different class
+    from a plain `<stretchy-vector>`: adding a string to it is an error, and a
+    plain stretchy vector (including what `map` or `choose` returns) can't be
+    stored in a variable or slot declared with the limited type. Make the
+    limited one from the start. `limited(<table>, of: <integer>)`, by contrast,
+    makes an ordinary `<object-table>` that accepts any value. Naming the type
+    saves typing: `define constant <int-vector> = limited(<stretchy-vector>, of: <integer>);`
 
 ### The compiler
 
-12. **"Serious warning" still produces an executable.** An undefined name becomes
+13. **"Serious warning" still produces an executable.** An undefined name becomes
     a runtime error when that line runs. Read the warnings before running.
 
 ## Naming conventions
