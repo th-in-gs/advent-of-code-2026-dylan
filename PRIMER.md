@@ -109,6 +109,13 @@ with a few Lisp habits:
 
 13. **"Serious warning" still produces an executable.** An undefined name becomes
     a runtime error when that line runs. Read the warnings before running.
+14. **"Invalid syntax for fbody in for macro call" points at the whole body.**
+    `for`, `block`, `if` and friends are macros, and when their body doesn't
+    parse the compiler can only say the whole call failed to match (`fbody`,
+    `abody` and so on name the macro's body). The cause is almost always a
+    missing `;` at the end of a line inside the reported range, otherwise a
+    missing `end` or an unbalanced bracket. If you can't spot it, comment out
+    half the body with `/* */` and rebuild.
 
 ## Naming conventions
 
