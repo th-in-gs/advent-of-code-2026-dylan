@@ -64,7 +64,7 @@ define method grid-corners (graph :: <graph>) => (corner-nodes :: limited(<stret
     end if;
   end for;
 
-  corners;
+  corners
 end method;
 
 define function parse (text :: <string>) => (graph :: <graph>)
@@ -175,7 +175,7 @@ define method manhattan-distance (graph :: <graph>, from :: <node>, to :: <node>
                         from,
                         stop-at?: method (depth, node)
                           node = to
-                        end);
+                        end)
 end;
 
 // This doesn't work because more than one point can be at the
@@ -379,7 +379,7 @@ define function grid-based-part-2 (graph :: <graph>) => (coordinates :: false-or
   debug-log-line("Light    3: %=, %=", anchors[2], node-to-coordinate[graph[3]]);
   debug-log-line("Light %d: #[??, ??], %=", target-id, node-to-coordinate[graph[target-id]]);
   
-  local method test-rotation() => (rotated? :: <boolean>)
+  local method test-rotation() => (rotated? :: <boolean>, x-multiplier :: <integer>, y-multiplier :: <integer>)
     let test-anchor-1-id = 1;
     let test-anchor-2-id = 2;
     let test-anchor-1-x = anchors[0][0];
@@ -390,7 +390,7 @@ define function grid-based-part-2 (graph :: <graph>) => (coordinates :: false-or
     let x-step = test-anchor-1-x - test-anchor-2-x;
     let y-step = test-anchor-1-y - test-anchor-2-y;
     
-    if(x-step = 0 | y-step = 0 | x-step = y-step)
+    if(x-step = 0 | y-step = 0 | abs(x-step) = abs(y-step))
       test-anchor-2-id := 3;
       test-anchor-2-x := anchors[2][0];
       test-anchor-2-y := anchors[2][1];
@@ -405,52 +405,32 @@ define function grid-based-part-2 (graph :: <graph>) => (coordinates :: false-or
     let graph-x-step = graph-point-1[0] - graph-point-2[0];
     let graph-y-step = graph-point-1[1] - graph-point-2[1];
     
-    (abs(x-step) < abs(y-step)) ~= (abs(graph-x-step) < abs(graph-y-step))
+    // Don't like that this isn't floating point...
+    let rotated? = (abs(x-step) < abs(y-step)) ~= (abs(graph-x-step) < abs(graph-y-step));
+    let x-multiplier = floor/(x-step, if (rotated?) graph-y-step else graph-x-step end);
+    let y-multiplier = floor/(y-step, if (rotated?) graph-x-step else graph-y-step end);
+    
+    values(rotated?, x-multiplier, y-multiplier)
   end method;
   
-  let rotated? = test-rotation();
+  let (rotated?, x-multiplier, y-multiplier) = test-rotation();
   
+  debug-log-line("Rotated: %=, x-multiplier: %=, y-multiplier: %=", rotated?, x-multiplier, y-multiplier);
   
   local method rotated(p :: <vector>)
     if (rotated?)
       vector(p[1], p[0])
     else
       p
-    end if;
+    end if
   end method;
-  
-  local method test-orientation(x-or-y :: <integer>) => (flipped :: <boolean>)
-    let test-anchor-1-id = 1;
-    let test-anchor-2-id = 2;
-    let test-anchor-1-x-or-y = anchors[0][x-or-y];
-    let test-anchor-2-x-or-y = anchors[1][x-or-y];
-    if(abs(test-anchor-1-x-or-y) = abs(test-anchor-2-x-or-y))
-      test-anchor-2-id := 3;
-      test-anchor-2-x-or-y := anchors[2][x-or-y];
-    end if;
-    
-    let test-node-1-x-or-y = rotated(node-to-coordinate[graph[test-anchor-1-id]])[x-or-y];
-    let test-node-2-x-or-y = rotated(node-to-coordinate[graph[test-anchor-2-id]])[x-or-y];
-    
-    (test-anchor-1-x-or-y - test-anchor-2-x-or-y > 0) ~=
-      (test-node-1-x-or-y - test-node-2-x-or-y > 0)
-  end method;
-  
-  let flip-x :: <boolean> = test-orientation(0);
-  let flip-y :: <boolean> = test-orientation(1);
-  
-  debug-log-line("X-flipped: %=", flip-x);
-  debug-log-line("Y-flipped: %=", flip-y);
-  
-  let x-multiplier = if (flip-x) -1 else 1 end;
-  let y-multiplier = if (flip-y) -1 else 1 end;
   
   let x-offset = anchors[0][0] - x-multiplier * rotated(node-to-coordinate[graph[1]])[0];
   let y-offset = anchors[0][1] - y-multiplier * rotated(node-to-coordinate[graph[1]])[1];
   
   local method convert-to-anchor-space(node-coordinate :: <vector>) => (grid-coordinate :: <vector>)
-    vector(floor/(node-coordinate[0], x-multiplier) + x-offset,
-           floor/(node-coordinate[1], y-multiplier) + y-offset)
+    vector(node-coordinate[0] * x-multiplier + x-offset,
+           node-coordinate[1] * y-multiplier + y-offset)
   end method;
     
   debug-log-line("Converted light    1: %=", convert-to-anchor-space(rotated(node-to-coordinate[graph[1]])));
