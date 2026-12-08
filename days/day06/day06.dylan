@@ -27,10 +27,10 @@ end method;
 define function add-directional-edge! (graph :: <graph>, id :: <integer>, to-id :: <integer>) => (graph :: <graph>)
   
   let node = element(graph.nodes, id, default: #f)
-    | (graph.nodes[id] := make(<node>, id: id));
+  | (graph.nodes[id] := make(<node>, id: id));
     
   let neighbor = element(graph.nodes, to-id, default: #f)
-    | (graph.nodes[to-id] := make(<node>, id: to-id));
+  | (graph.nodes[to-id] := make(<node>, id: to-id));
   
   add!(node.node-neighbors, neighbor);
   
@@ -44,18 +44,18 @@ end function;
 
 define function add-edges! (graph :: <graph>, id :: <integer>, neighbor-ids :: <sequence>) => (graph :: <graph>)
   
-  for(neighbor-id in neighbor-ids)
+  for (neighbor-id in neighbor-ids)
     graph := add-edge!(graph, id, neighbor-id);
   end for;
 
   graph
-end;
+end function;
 
 define method size (graph :: <graph>) => (n :: <integer>)
   graph.nodes.size
 end method;
 
-define method grid-corners (graph :: <graph>) => (corner-nodes :: limited(<stretchy-vector>, of: <node>))
+define function grid-corners (graph :: <graph>) => (corner-nodes :: limited(<stretchy-vector>, of: <node>))
   let corners = make(limited(<stretchy-vector>, of: <node>));
 
   for (node in graph.nodes)
@@ -65,7 +65,7 @@ define method grid-corners (graph :: <graph>) => (corner-nodes :: limited(<stret
   end for;
 
   corners
-end method;
+end function;
 
 define function parse (text :: <string>) => (graph :: <graph>)
   let graph = make(<graph>);
@@ -91,7 +91,7 @@ define function breadth-first-search
   
   let node = start-node;
   let path-depth = 0;
-  if(visit?(start-node, path-depth))
+  if (visit?(start-node, path-depth))
     block (break)
       let seen-node-ids = make(<object-set>);
       let agenda = make(<deque>);
@@ -99,7 +99,7 @@ define function breadth-first-search
       push-last(agenda, pair(node, path-depth));
       add!(seen-node-ids, node.node-id);
     
-      while(~empty?(agenda))
+      while (~empty?(agenda))
         let entry = pop(agenda);
       
         node := head(entry);
@@ -116,8 +116,8 @@ define function breadth-first-search
           node.node-neighbors
         );
       
-        if(neighbors-to-visit.size > 0)
-          for(next-node in neighbors-to-visit)
+        if (neighbors-to-visit.size > 0)
+          for (next-node in neighbors-to-visit)
             add!(seen-node-ids, next-node.node-id);
             push-last(agenda, pair(next-node, new-depth));
           end for;
@@ -134,7 +134,7 @@ define function part1 (graph :: <graph>) => (answer)
   let smallest-eccentricity :: <integer> = $maximum-integer;
   let smallest-eccentricity-node-id :: <integer> = 0;
   
-  for(start-node in graph.nodes)
+  for (start-node in graph.nodes)
     let searched-depth = breadth-first-search(
       graph,
       start-node,
@@ -143,7 +143,7 @@ define function part1 (graph :: <graph>) => (answer)
       end
     );
     
-    if(searched-depth < smallest-eccentricity)
+    if (searched-depth < smallest-eccentricity)
       smallest-eccentricity := searched-depth;
       smallest-eccentricity-node-id := start-node.node-id;
     end if;
@@ -162,7 +162,7 @@ define constant $puzzle-target-id = 2026;
 
 // The example grid has 9 lights; the real one is much bigger.
 define function part2-parameters (graph :: <graph>)
- => (anchors :: <simple-object-vector>, target-id :: <integer>)
+  => (anchors :: <simple-object-vector>, target-id :: <integer>)
   if (graph.size = 9)
     values($example-anchors, $example-target-id)
   else
@@ -170,13 +170,14 @@ define function part2-parameters (graph :: <graph>)
   end
 end function;
 
-define method manhattan-distance (graph :: <graph>, from :: <node>, to :: <node>)
-  breadth-first-search (graph,
-                        from,
-                        stop-at?: method (depth, node)
-                          node = to
-                        end)
-end;
+define function manhattan-distance (graph :: <graph>, from :: <node>, to :: <node>)
+  => (distance :: <integer>)
+  breadth-first-search(graph,
+                       from,
+                       stop-at?: method (depth, node)
+                         node = to
+                       end)
+end function;
 
 // This doesn't work because more than one point can be at the
 // same manhattan-distance to three other points :-(
@@ -233,11 +234,11 @@ define function manhattan-based-part2 (graph :: <graph>) => (coordinates :: fals
     // points, but in this puzzle it is, so this works.
     for (x from reduce1(min, xs) to reduce1(max, xs))
       for (y from reduce1(min, ys) to reduce1(max, ys))
-        let test_m1 = abs(x - x1) + abs(y - y1);
-        let test_m2 = abs(x - x2) + abs(y - y2);
-        let test_m3 = abs(x - x3) + abs(y - y3);
+        let test-m1 = abs(x - x1) + abs(y - y1);
+        let test-m2 = abs(x - x2) + abs(y - y2);
+        let test-m3 = abs(x - x3) + abs(y - y3);
       
-        if(test_m1 = m1 & test_m2 = m2 & test_m3 = m3)
+        if (test-m1 = m1 & test-m2 = m2 & test-m3 = m3)
           
           debug-log-line("(%d, %d)", x, y)
           //return(vector(x, y))
@@ -255,15 +256,15 @@ ignore(manhattan-based-part2);   // kept for reference
 define class <coordinate-table> (<table>) end;
 
 define method table-protocol (table :: <coordinate-table>)
- => (test :: <function>, hash :: <function>)
+  => (test :: <function>, hash :: <function>)
   values(\=,
          method (key, state) sequence-hash(object-hash, key, state) end)
 end method;
 
-define function grid-based-part-2 (graph :: <graph>) => (coordinates :: false-or(<vector>))
+define function grid-based-part-2 (graph :: <graph>) => (coordinates :: <vector>)
   let (anchors, target-id) = part2-parameters(graph);
   
-  let corners = reverse(graph.grid-corners);
+  let corners = graph.grid-corners;
 
   debug-log-line("corners: %=", corners);
   
@@ -291,10 +292,10 @@ define function grid-based-part-2 (graph :: <graph>) => (coordinates :: false-or
   debug-log-line("Last node 2: %=, %=", last-node-2, node-to-manhattan-coordinate[last-node-2]);
   
   // Coordinates are only valid if the corners are adjacent.
-  // If the coordinates are not valid (corner[1] is opposite corner[2]),
+  // If the coordinates are not valid (corners[0] is opposite corners[1]),
   // try again with another corner.
   let last-coordinate = node-to-manhattan-coordinate[last-node-2];
-  if(last-coordinate[0] ~= truncate/(last-coordinate[1], 2) &
+  if (last-coordinate[0] ~= truncate/(last-coordinate[1], 2) &
       last-coordinate[1] ~= truncate/(last-coordinate[0], 2))
     let (manhattan-depth-3, last-node-3) = breadth-first-search(
       graph,
@@ -322,8 +323,8 @@ define function grid-based-part-2 (graph :: <graph>) => (coordinates :: false-or
     *-*-*-*-*    (4,8), (5,7), (6,6), (7,5), (8,4)
 
   
-     x = x + y
-     y = x - y
+     x = x - y
+     y = x + y
   
     gives:
   
@@ -333,8 +334,6 @@ define function grid-based-part-2 (graph :: <graph>) => (coordinates :: false-or
   
   */
   
-  let cartesian-width = truncate/(manhattan-depth, 2);
-
   let node-to-coordinate = make(limited(<table>, of: <vector>));
   let coordinate-to-node = make(<coordinate-table>);
   for (manhattan-coordinate keyed-by node in node-to-manhattan-coordinate)
@@ -346,10 +345,15 @@ define function grid-based-part-2 (graph :: <graph>) => (coordinates :: false-or
     let n-x = x - y;
     let n-y = x + y;
     
+    // We don't actually need to 'normalize' these coordinates.
+    // Now that we've 'rotated' the coordinate system from 45° back to
+    // grid axis-aligned, the conversions below will handle translation,
+    // flipping, scaling, and further 90°-aligned rotation.
+    //
     //debug-log-line("Uncorrected Cartesian:\t\t%=", vector(n-x, n-y));
-
-    n-x := floor/(n-x + cartesian-width, 2);
-    n-y := floor/(n-y - cartesian-width, 2);
+    //
+    //n-x := floor/(n-x + cartesian-width, 2);
+    //n-y := floor/(n-y - cartesian-width, 2);
       
     let coordinate = vector(n-x, n-y);
     
@@ -360,7 +364,7 @@ define function grid-based-part-2 (graph :: <graph>) => (coordinates :: false-or
   end for;
   
   debug-log-line("Manhattan-depth: %=", manhattan-depth);
-  debug-log-line("Cartesian-width: %=", cartesian-width);
+  debug-log-line("Cartesian-width: %=", truncate/(manhattan-depth, 2));
 
   /*for (row from 0 to cartesian-width)
     let ids = make(<stretchy-vector>);
@@ -379,7 +383,7 @@ define function grid-based-part-2 (graph :: <graph>) => (coordinates :: false-or
   debug-log-line("Light    3: %=, %=", anchors[2], node-to-coordinate[graph[3]]);
   debug-log-line("Light %d: #[??, ??], %=", target-id, node-to-coordinate[graph[target-id]]);
   
-  local method test-rotation() => (rotated? :: <boolean>, x-multiplier :: <integer>, y-multiplier :: <integer>)
+  let convert-to-anchor-space = begin
     let test-anchor-1-id = 1;
     let test-anchor-2-id = 2;
     let test-anchor-1-x = anchors[0][0];
@@ -390,7 +394,7 @@ define function grid-based-part-2 (graph :: <graph>) => (coordinates :: false-or
     let x-step = test-anchor-1-x - test-anchor-2-x;
     let y-step = test-anchor-1-y - test-anchor-2-y;
     
-    if(x-step = 0 | y-step = 0 | abs(x-step) = abs(y-step))
+    if (x-step = 0 | y-step = 0 | abs(x-step) = abs(y-step))
       test-anchor-2-id := 3;
       test-anchor-2-x := anchors[2][0];
       test-anchor-2-y := anchors[2][1];
@@ -405,40 +409,31 @@ define function grid-based-part-2 (graph :: <graph>) => (coordinates :: false-or
     let graph-x-step = graph-point-1[0] - graph-point-2[0];
     let graph-y-step = graph-point-1[1] - graph-point-2[1];
     
-    // Don't like that this isn't floating point...
     let rotated? = (abs(x-step) < abs(y-step)) ~= (abs(graph-x-step) < abs(graph-y-step));
-    let x-multiplier = floor/(x-step, if (rotated?) graph-y-step else graph-x-step end);
-    let y-multiplier = floor/(y-step, if (rotated?) graph-x-step else graph-y-step end);
     
-    values(rotated?, x-multiplier, y-multiplier)
-  end method;
-  
-  let (rotated?, x-multiplier, y-multiplier) = test-rotation();
-  
-  debug-log-line("Rotated: %=, x-multiplier: %=, y-multiplier: %=", rotated?, x-multiplier, y-multiplier);
-  
-  local method rotated(p :: <vector>)
-    if (rotated?)
-      vector(p[1], p[0])
-    else
-      p
-    end if
-  end method;
-  
-  let x-offset = anchors[0][0] - x-multiplier * rotated(node-to-coordinate[graph[1]])[0];
-  let y-offset = anchors[0][1] - y-multiplier * rotated(node-to-coordinate[graph[1]])[1];
-  
-  local method convert-to-anchor-space(node-coordinate :: <vector>) => (grid-coordinate :: <vector>)
-    vector(node-coordinate[0] * x-multiplier + x-offset,
-           node-coordinate[1] * y-multiplier + y-offset)
-  end method;
+    let graph-origin = node-to-coordinate[graph[1]];
+    let anchor-origin = anchors[0];
     
-  debug-log-line("Converted light    1: %=", convert-to-anchor-space(rotated(node-to-coordinate[graph[1]])));
-  debug-log-line("Converted light    2: %=", convert-to-anchor-space(rotated(node-to-coordinate[graph[2]])));
-  debug-log-line("Converted light    3: %=", convert-to-anchor-space(rotated(node-to-coordinate[graph[3]])));
-  debug-log-line("Converted light %d: %=", target-id, convert-to-anchor-space(rotated(node-to-coordinate[graph[target-id]])));
+    method (grid-node :: <vector>) => (anchor-p :: <vector>)
+      let dx = grid-node[0] - graph-origin[0];
+      let dy = grid-node[1] - graph-origin[1];
+        
+      if (~rotated?)
+        vector(anchor-origin[0] + floor/(dx * x-step, graph-x-step),
+               anchor-origin[1] + floor/(dy * y-step, graph-y-step))
+      else
+        vector(anchor-origin[0] + floor/(dy * x-step, graph-y-step),
+               anchor-origin[1] + floor/(dx * y-step, graph-x-step))
+      end
+    end
+  end;
+  
+  debug-log-line("Converted light    1: %=", convert-to-anchor-space(node-to-coordinate[graph[1]]));
+  debug-log-line("Converted light    2: %=", convert-to-anchor-space(node-to-coordinate[graph[2]]));
+  debug-log-line("Converted light    3: %=", convert-to-anchor-space(node-to-coordinate[graph[3]]));
+  debug-log-line("Converted light %d: %=", target-id, convert-to-anchor-space(node-to-coordinate[graph[target-id]]));
 
-  convert-to-anchor-space(rotated(node-to-coordinate[graph[target-id]]))
+  convert-to-anchor-space(node-to-coordinate[graph[target-id]])
 end function;
 
 define function part2 (graph :: <graph>) => (answer)
