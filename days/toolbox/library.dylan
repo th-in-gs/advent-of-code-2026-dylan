@@ -26,6 +26,7 @@ define module toolbox
   use set;
   use aoc;
   use c-ffi;
+  use print;
   export debug-log, debug-log-line, when-debugging;
   export flat-map;
   // export

@@ -26,4 +26,5 @@ define module day06
   use aoc;
   use toolbox;
   use dylan-extensions, import: { <object-with-elements> };
+  use print;
 end module day06;
