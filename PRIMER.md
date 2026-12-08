@@ -116,6 +116,16 @@ with a few Lisp habits:
     missing `;` at the end of a line inside the reported range, otherwise a
     missing `end` or an unbalanced bracket. If you can't spot it, comment out
     half the body with `/* */` and rebuild.
+15. **Return values need names too.** `=> (n :: <integer>)`, not
+    `=> (<integer>)` or `=> (false-or(<vector>))`. The return-value list is a
+    parameter list, not a type annotation. Leave the name out and you get
+    *"Unexpected token"* or *"Invalid syntax for key-etc in macro-case macro
+    call"*, pointing at the return type.
+16. **`use` a module in `define module`, not in `define library`.** A library's
+    `use` lines name libraries (`io`); a module's name modules (`print`,
+    `format`, `streams`). Put `use print;` in `define library` and the build
+    stops with *"Project file for missing 'print'"* and an internal error,
+    because it went looking for a library called `print`.
 
 ## Naming conventions
 
