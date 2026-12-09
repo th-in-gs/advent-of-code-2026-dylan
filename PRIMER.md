@@ -498,9 +498,25 @@ Others that are worth knowing about:
 - `collectors`: `collecting () ... collect(x) ... end` builds a list (or,
   with `collecting (as <vector>)`, another collection type) as you loop. The
   library is already there, so just add `use collectors;` to your module.
-- `regular-expressions`: add `use regular-expressions;` to both library and
-  module.
+- `regular-expressions`: `compile-regex`, `regex-search`, `match-group`, ...
+  Add `use regular-expressions;` to both library and module.
+- `collection-extensions`: a library with several modules. `collection-utilities`
+  has `key-exists?`. `sequence-utilities` has `foldl`/`foldr`, `take`/`drop`,
+  `partition`, `find`, `index`, `push!`/`pop!` and other list helpers. `heap` has
+  `<heap>`. Add `use collection-extensions;` to the library and the modules you
+  want (e.g. `use collection-utilities;`) to your module.
 - `big-integers` / `generic-arithmetic`: see README.
+
+`regular-expressions` and `collection-extensions` don't come prebuilt, so
+the first build that uses one compiles it from the release's source (and
+again after `./aoc clean`). To make another library from
+`.tools/opendylan/sources/` available the same way, add a file
+`registry/generic/<library>` holding one line,
+`abstract://dylan/.tools/opendylan/sources/<path>/<library>.lid`. The release's
+own `sources/registry/generic/<library>` shows the path. The project ignores
+the release registry on purpose (see `tools-patches/README.md`), so a library
+that is neither prebuilt nor listed in `registry/` gives errors like "Project
+file for missing 'foo'" or "File foo.mkf does not exist".
 
 ## Classes and generic functions (the bit that's actually different)
 

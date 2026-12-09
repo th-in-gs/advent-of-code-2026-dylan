@@ -106,7 +106,9 @@ day's module (128-bit integers, somewhat slower).
 `source env.sh` (bash/zsh) or `source env.fish` puts `dylan-compiler`,
 `dylan-lsp-server` etc. on PATH and points the build output and library registry
 at the project folder. `registry/generic/<lib>` files tell the compiler where each
-library's `.lid` is; `./aoc new` writes them for you.
+library's `.lid` is; `./aoc new` writes them for you. A few point into the
+release's sources for libraries that aren't prebuilt (see the PRIMER's
+section on libraries and modules).
 
 ## Input fetching
 
