@@ -126,6 +126,30 @@ with a few Lisp habits:
     `format`, `streams`). Put `use print;` in `define library` and the build
     stops with *"Project file for missing 'print'"* and an internal error,
     because it went looking for a library called `print`.
+17. **"Defined but not referenced" on a `define method` means a missing
+    `use`.** A method only joins an existing generic function if your module
+    imports that function. Otherwise `define method` quietly creates a new,
+    unrelated generic function with the same name, and nothing ever calls it.
+    `print-object` needs `use print;`, and `collector-protocol` needs
+    `use collectors;`. If two modules you use then both export the name, you
+    get *"The origin of the name ... is ambiguous"* instead. (See "Extending
+    generic functions" below.)
+18. **"Not congruent with generic function" means the method doesn't fit the
+    generic function's declaration.** Every method must take the same number
+    of required arguments, with types inside the declared ones. So you can't
+    have `point(x, y)` and `point(v)` as two methods. Use two names, or
+    extend `as` for the conversion. A congruence error found at load time
+    stops the program before `main` runs.
+19. **Some standard generic functions are sealed.** *"This method ... cannot
+    be added because the generic was defined sealed"* means you can't extend
+    it at all (`truncate/`, for example, so the compiler can make number
+    division fast). Write your own function or generic function instead.
+20. **`generic-arithmetic-common-dylan` replaces `common-dylan`; don't add it
+    alongside.** With both, every arithmetic name is ambiguous. It also gives
+    you 128-bit integers, not unlimited ones (Open Dylan's `big-integers`
+    library is two machine words). If those overflow too, the numbers are
+    growing without bound, and you need to keep them small (for example,
+    divide by a GCD) rather than use a bigger type.
 
 ## Naming conventions
 
@@ -302,6 +326,12 @@ as(<vector>, some-list)                   // convert between collection types
 apply(min, v)                             // spread a sequence as arguments
 ```
 
+`split` returns a **list**, so `split(line, ' ')[3]` walks the list. That's
+fine for a few tokens. `subsequence(v, start: 2)` (module `subseq` in
+`collection-extensions`) is a view that doesn't copy, but only views of vectors
+and strings can be indexed. A view of a list fails with *"No applicable method
+... element"*, so use `as(<vector>, split(...))` first, or `copy-sequence`.
+
 Argument order: the collection usually comes first, as in `add!(c, x)`,
 `remove!(c, x)`, `element(c, key)`, `position(c, x)` and `find-key(c, pred)`.
 There are two exceptions, both inherited from Lisp. Functions that take a
@@ -321,6 +351,17 @@ remove-key!(counts, #"a");
 key-sequence(counts)
 for (n keyed-by word in counts) format-out("%s=%d\n", word, n) end;
 ```
+
+`tabling` (from `table-extensions`) builds a table inline. Give it the class,
+because without one you get a plain `<table>`, which compares keys by identity:
+
+```dylan
+tabling(<string-table>, "a" => 1, "b" => 2)
+```
+
+There's no filter for tables (`choose` only takes sequences). To remove
+entries, loop over a copy of the keys:
+`for (k in key-sequence(t)) if (t[k] = 0) remove-key!(t, k) end end`.
 
 Sets: `make(<object-set>)` with `add!`, `member?`, `remove!`, `size` and
 `for (x in s)`. It needs `use set;` in your module (new days have it). It
@@ -498,6 +539,9 @@ Others that are worth knowing about:
 - `collectors`: `collecting () ... collect(x) ... end` builds a list (or,
   with `collecting (as <vector>)`, another collection type) as you loop. The
   library is already there, so just add `use collectors;` to your module.
+  `collect` takes just the value, and it can collect into lists, stretchy
+  vectors and deques, but not sets (see "Extending generic functions" for how
+  to add that).
 - `regular-expressions`: `compile-regex`, `regex-search`, `match-group`, ...
   Add `use regular-expressions;` to both library and module.
 - `collection-extensions`: a library with several modules. `collection-utilities`
@@ -577,8 +621,9 @@ Compared with what you know:
   ```
 
 - Methods aren't tied to the class's file or library, so you can add methods for
-  `<integer>` or `<string>` whenever you like. It works much like a Swift
-  extension or an Obj-C category.
+  `<integer>` or `<string>` to most generic functions. It works much like a
+  Swift extension or an Obj-C category. The exceptions are sealed generic
+  functions (see below).
 - You can dispatch on a specific *value* with `==` (a singleton), which
   makes recurrences read like the maths:
 
@@ -599,6 +644,73 @@ Compared with what you know:
   ```
 
 For AoC you often don't need classes at all. Vectors and tables go a long way.
+
+### Function or method?
+
+- **`define function`**: one implementation, no dispatch. Use it for
+  ordinary helpers (`parse`, `solve`, `point(x, y)`).
+- **`define method`**: one case of a generic function, chosen by argument
+  types. Use it when there will be a version per type, or when you're adding to
+  an operation that already exists (`print-object`, `=`, `*`, `as`). If no
+  generic function by that name is visible, `define method` creates one.
+
+A quick test: "will there be a second version for another type, or am I
+adding to an existing operation?" If so, use a method. Otherwise, use a
+function.
+
+### Extending generic functions
+
+Many standard operations are open generic functions that are meant to be
+extended for your own classes:
+
+```dylan
+define class <point> (<object>)
+  constant slot x :: <integer>, required-init-keyword: x:;
+  constant slot y :: <integer>, required-init-keyword: y:;
+end class;
+
+define method print-object (p :: <point>, stream :: <stream>) => ()   // needs `use print;`
+  format(stream, "(%d, %d)", p.x, p.y)
+end method;
+
+define method \= (a :: <point>, b :: <point>) => (equal? :: <boolean>)
+  a.x = b.x & a.y = b.y
+end method;
+
+define method \+ (a :: <point>, b :: <point>) => (sum :: <point>)
+  make(<point>, x: a.x + b.x, y: a.y + b.y)
+end method;
+
+define method as (class == <point>, v :: <sequence>) => (p :: <point>)
+  make(<point>, x: v[0], y: v[1])                // as(<point>, #[1, 2])
+end method;
+```
+
+Things to know:
+
+- **For your own classes, `=` means `==` until you define it.** Two
+  separately made points with the same coordinates aren't `=`, and don't
+  match as `<equal-table>` keys. To use them as keys, also add a
+  `value-hash` method that hashes the same fields `=` compares. It takes and
+  returns a `state` argument; just pass it through.
+- **The module must import the generic function** (gotcha 17), and the method
+  must fit its declaration (gotcha 18).
+- **Watch for parameter names hiding functions.** A parameter called `point`
+  hides your `point` function inside the method body, so `point(...)` tries
+  to call the parameter. Short names like `p`, `a` and `b` avoid this.
+- **Methods are global within a program.** Modules control which *names* you
+  can see, not which methods run. Extending someone else's generic function
+  on someone else's class (say, `*` for `<integer>` and `<sequence>`) gets
+  the warning *"visible to sibling libraries because its argument types are
+  all based on imported classes"*. It's harmless in a single-day program, and
+  putting such methods in `days/toolbox/` means you only see the warning when
+  toolbox is rebuilt. A method on your own class doesn't trigger it. Don't
+  `export` a method on an existing generic function; it's already visible
+  wherever the generic function is.
+- **Protocols can be extended too.** For example, `collecting (as T)` calls
+  the open generic function `collector-protocol(T)`, so a method on
+  `subclass(<set>)` that returns a new set and `add!` lets you collect into
+  sets.
 
 ## Macros (briefly)
 
