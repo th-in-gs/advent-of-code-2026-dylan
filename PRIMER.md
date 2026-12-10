@@ -456,7 +456,8 @@ Out of the box, tables and sets print as an opaque `{<object-table> 1}`.
 The `aoc` library adds `print-object` methods so they show their contents,
 e.g. `{table 1 => {bit-set #[7, 9]} 2 => "two"}`. To do the same for your
 own classes, define `print-object (x :: <your-class>, stream :: <stream>)`
-and write to `stream` with `format` (needs `use print;`).
+and write to `stream` with `format` (needs `use print;`, which the day
+template already has).
 
 `format-err` is `format-out` for stderr, and it's already imported, so you
 can log without touching the answer lines on stdout:
@@ -532,23 +533,29 @@ What the day template imports for you:
 | `strings`              | `strip`, `starts-with?`, `find-substring`, `uppercase`, ...                |
 | `table-extensions`     | `<string-table>`, `tabling(...)` literal macro, hashing helpers            |
 | `set`                  | `<object-set>`                                                             |
+| `collectors`           | `collecting`, `collect` (see below)                                        |
+| `collection-utilities` | `key-exists?`, ...                                                         |
+| `print`                | `print-object`, so you can define it for your own classes                  |
 | `aoc`                  | this project's helpers (`input-lines`, `parse-ints`, `<equal-table>`, ...) |
+
+`collecting () ... collect(x) ... end` builds a list (or, with
+`collecting (as <vector>)`, another collection type) as you loop. `collect`
+takes just the value, and it can collect into lists, stretchy vectors and
+deques, but not sets (see "Extending generic functions" for how to add that).
+
+Days created before these last three were added to the template need the
+`use` lines added by hand (and `use collection-extensions;` in the library
+for `collection-utilities`).
 
 Others that are worth knowing about:
 
-- `collectors`: `collecting () ... collect(x) ... end` builds a list (or,
-  with `collecting (as <vector>)`, another collection type) as you loop. The
-  library is already there, so just add `use collectors;` to your module.
-  `collect` takes just the value, and it can collect into lists, stretchy
-  vectors and deques, but not sets (see "Extending generic functions" for how
-  to add that).
 - `regular-expressions`: `compile-regex`, `regex-search`, `match-group`, ...
   Add `use regular-expressions;` to both library and module.
-- `collection-extensions`: a library with several modules. `collection-utilities`
-  has `key-exists?`. `sequence-utilities` has `foldl`/`foldr`, `take`/`drop`,
-  `partition`, `find`, `index`, `push!`/`pop!` and other list helpers. `heap` has
-  `<heap>`. Add `use collection-extensions;` to the library and the modules you
-  want (e.g. `use collection-utilities;`) to your module.
+- `collection-extensions`: the template already uses this library for
+  `collection-utilities`. Its other modules: `sequence-utilities` has
+  `foldl`/`foldr`, `take`/`drop`, `partition`, `find`, `index`, `push!`/`pop!`
+  and other list helpers, and `heap` has `<heap>`. Add the modules you want
+  (e.g. `use sequence-utilities;`) to your module.
 - `big-integers` / `generic-arithmetic`: see README.
 
 `regular-expressions` and `collection-extensions` don't come prebuilt, so
