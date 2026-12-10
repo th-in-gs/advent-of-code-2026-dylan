@@ -1,7 +1,7 @@
 Module: day07
 Synopsis: Advent of Code 2026, day 7.
 
-define function parse (text :: <string>) => (instructions :: <string-table>)
+define function string-to-instruction-table (text :: <string>) => (instructions :: <string-table>)
   let lines = input-lines(text);
   let instructions = make(<string-table>);
   
@@ -143,12 +143,190 @@ define function resolve (token :: <string>, instructions :: <table>) => (coordin
   resolve-internal(token, instructions, make(<string-table>), make(<string-table>))
 end function;
 
-define function part1 (instructions :: <string-table>) => (coordinates :: <sequence>)
-  resolve("SHOVEL", instructions)
+define function old-part1 (text :: <string>) => (coordinates :: false-or(<sequence>))
+  resolve("SHOVEL", string-to-instruction-table(text))
 end function;
 
-define function part2 (instructions :: <string-table>) => (coordinates :: <sequence>)
-  resolve("X", instructions)
+define class <point> (<object>)
+  constant slot x :: <integer> = 0, init-keyword: x:;
+  constant slot y :: <integer> = 0, init-keyword: y:;
+end class;
+
+define function point(x :: <integer>, y :: <integer>) => (point :: <point>)
+  make(<point>, x: x, y: y)
 end function;
 
-run-day(7, part1, part2, parse: parse);
+define method as (class == <point>, v :: <sequence>) => (point :: <point>)
+  make(<point>, x: v[0], y: v[1])
+end method;
+
+define method \= (a :: <point>, b :: <point>) => (equal? :: <boolean>)
+  a.x = b.x & a.y = b.y
+end method;
+
+define method value-hash (p :: <point>, state) => (id :: <integer>, state)
+  value-hash(vector(p.x, p.y), state)
+end method;
+
+define method \* (coefficient :: <integer>, p :: <point>) => (result :: <point>)
+  point(p.x * coefficient, p.y * coefficient)
+end method;
+
+define method \* (p :: <point>, coefficient :: <integer>) => (result :: <point>)
+  point(p.x * coefficient, p.y * coefficient)
+end method;
+
+define method \- (point1 :: <point>, point2 :: <point>) => (result :: <point>)
+  point(point1.x - point2.x, point1.y - point2.y)
+end method;
+
+define method divide-by (value :: <integer>, divisor :: <integer>) => (result :: <integer>)
+  truncate/(value, divisor)
+end method;
+
+define method divide-by (value :: <point>, divisor :: <integer>) => (result :: <point>)
+  point(truncate/(value.x, divisor), truncate/(value.y, divisor))
+end method;
+
+define method print-object (p :: <point>, stream :: <stream>) => ()
+  format(stream, "(%d, %d)", p.x, p.y);
+end method;
+
+define function string-to-equations (text :: <string>) => (equations :: <object-set>)
+  let lines = input-lines(text);
+  
+  let equations = collecting (as <object-set>)
+    for (line in lines)
+      let tokens = split(line, ' ');
+    
+      select (tokens[2] by \=)
+        "at" =>
+          // 0 1  2  3
+          // A is at VECTOR
+          // A = VECTOR
+          collect(
+            tabling(<equal-table>,
+                    tokens[0] => 1,
+                    '=' => as(<point>, map(string-to-integer, split(tokens[3], ','))))
+          );
+        "between" =>
+          // 0 1  2       3 4   5
+          // A is between B and C
+          // A = (B + C) / 2
+          // 2A = B + C;
+          // 2A - B - C = 0 (Origin).
+          collect(
+            tabling(<equal-table>,
+                    tokens[0] => 2,
+                    tokens[3] => -1,
+                    tokens[5] => -1,
+                    '=' => point(0, 0))
+          );
+        otherwise =>
+          assert(tokens[3] = "from");
+          // 0 1  2      3    4
+          // A is VECTOR from B
+          // A = B + VECTOR
+          // A - B = VECTOR
+          collect(
+            tabling(<equal-table>,
+                    tokens[0] => 1,
+                    tokens[4] => -1,
+                    '=' => as(<point>, map(string-to-integer, split(tokens[2], ','))))
+          );
+      end select;
+
+    end for;
+  end collecting;
+
+  equations;
+end function;
+
+define function eliminate(equation :: <equal-table>, pivot :: <equal-table>, name :: <string>) => (eliminated :: <equal-table>)
+  let pivot-name-coefficient = pivot[name];
+  let equation-name-coefficient = equation[name];
+
+  let scaled-equation = map(curry(\*, pivot-name-coefficient), equation);
+
+  for (coefficient keyed-by key in pivot)
+    let scaled-equation-coefficient = element(scaled-equation, key, default: 0);
+    scaled-equation[key] := scaled-equation-coefficient - (equation-name-coefficient * coefficient);
+    if(scaled-equation[key] = 0)
+      remove-key!(scaled-equation, key);
+    end if;
+  end for;
+  
+  let numbers = collecting (as <object-set>)
+    for (value in scaled-equation)
+      select (value by instance?)
+        <integer> => 
+          collect(value);
+        <point> =>
+          collect(value.x);
+          collect(value.y);
+      end select;
+    end for;
+  end collecting;
+  
+  let equation-gcd = reduce(gcd, 0, numbers);
+  
+  map(rcurry(divide-by, equation-gcd), scaled-equation)
+end function;
+
+define function solve (equations :: <object-set>, token :: <string>) => (coordinates :: false-or(<point>))
+  
+  let pivots = make(<equal-table>);
+  
+  for (equation in equations)
+    for (name in key-sequence(equation))
+      if (key-exists?(pivots, name) & key-exists?(equation, name))
+        let pivot = pivots[name];
+        
+        equation := eliminate(equation, pivot, name)
+      end if;
+    end for;
+    
+    if (equation.size > 1)
+      let new-pivot-name = find-element(key-sequence(equation),
+                                        method (key) key ~= '=' end);
+
+      let new-pivots = make(<equal-table>);
+      
+      for (pivot keyed-by pivot-key in pivots)
+        if (key-exists?(pivot, new-pivot-name))
+          pivot := eliminate(pivot, equation, new-pivot-name);
+        end;
+        new-pivots[pivot-key] := pivot;
+      end for;
+      
+      new-pivots[new-pivot-name] := equation;
+      
+      pivots := new-pivots
+    end if;
+  end for;
+  
+  debug-log-line("%=", pivots);
+  
+  if (key-exists?(pivots, token))
+    let result = pivots[token];
+    if (result.size = 2)
+      let coefficient = result[token];
+      result['='] * coefficient
+    else
+      #f
+    end if
+  else
+    #f
+  end if
+end function;
+
+define function part1 (text :: <string>) => (coordinates :: false-or(<point>))
+  solve(string-to-equations(text), "SHOVEL")
+end function;
+
+
+define function part2 (text :: <string>) => (coordinates :: false-or(<point>))
+  solve(string-to-equations(text), "X")
+end function;
+
+run-day(7, part1, part2);

@@ -113,4 +113,16 @@ define function flat-map (f :: <function>, sequence :: <sequence>) => (result ::
   apply(concatenate-as, type-for-copy(sequence), #(), map-as(<list>, f, sequence))
 end function;
 
-
+// Let `collecting (as <object-set>)` build a set.
+define method collector-protocol (class :: subclass(<set>), #key)
+  => (new-collector :: <set>,
+      add-first :: <function>,
+      add-last :: <function>,
+      add-sequence-first :: <function>,
+      add-sequence-last :: <function>,
+      collection :: <function>)
+  let add-one = method (set, value) add!(set, value) end;
+  let add-all = method (set, values) for (v in values) add!(set, v) end end;
+  values(make(class), add-one, add-one, add-all, add-all,
+         method (set) set end)
+end method;

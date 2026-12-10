@@ -24,7 +24,9 @@ define module day07
   use table-extensions;
   use set;                 // <object-set>
   use collection-utilities;
+  use collectors;
   use subseq;
+  use print;
   use aoc;
   use toolbox;
 end module day07;
