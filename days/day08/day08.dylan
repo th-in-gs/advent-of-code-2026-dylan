@@ -13,7 +13,7 @@ define function read-from-position (stream :: <string-stream>, position :: <inte
   ret
 end function;
 
-define function generate-password (seed :: <string>, start :: <integer>, length :: <integer>)
+define function generate-password (seed :: <string>, start :: <integer>, length :: <integer>) => (password :: <string>)
   let required-length = start - 1 + length;
 
   let stream = make(<string-stream>, direction: #"input-output");
@@ -29,8 +29,7 @@ define function generate-password (seed :: <string>, start :: <integer>, length 
   debug-log-line("Solved in %d iterations.", n - 1);
 
   read-from-position(stream, start - 1, length)
-end function;
-                                   
+end function;             
 
 define function part1 (text :: <string>) => (answer)
   let lines = input-lines(text);
@@ -43,7 +42,7 @@ define function part1 (text :: <string>) => (answer)
   generate-password(seed, start, length)
 end function;
 
-define function seed-offset(length :: <integer>, offset :: <integer>) => (offset :: <integer>)
+define function seed-offset (length :: <integer>, offset :: <integer>) => (seed-position :: <integer>)
   if(offset <= length)
     offset
   else
@@ -62,13 +61,13 @@ define function seed-offset(length :: <integer>, offset :: <integer>) => (offset
   end if
 end function;
 
-define function generate-password-efficient (seed :: <string>, start :: <integer>, length :: <integer>)
+define function generate-password-efficient (seed :: <string>, start :: <integer>, length :: <integer>) => (password :: <string>)
   with-output-to-string (stream)
     let seed-length = seed.size;
     for (i from 0 below length)
       write-element(stream, seed[seed-offset(seed-length, start + i) - 1]);
     end for;
-  end with-output-to-string;
+  end with-output-to-string
 end function;
 
 define function part2 (text :: <string>) => (answer)
