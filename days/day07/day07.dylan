@@ -147,6 +147,10 @@ define function old-part1 (text :: <string>) => (coordinates :: false-or(<sequen
   resolve("SHOVEL", string-to-instruction-table(text))
 end function;
 
+
+// The above method (even the significant complexified version with the
+// extra 'generated' instructions) doesn't work for part 2.
+
 define class <point> (<object>)
   constant slot x :: <integer> = 0, init-keyword: x:;
   constant slot y :: <integer> = 0, init-keyword: y:;
@@ -302,6 +306,8 @@ define function solve (equations :: <object-set>, token :: <string>) => (coordin
       new-pivots[new-pivot-name] := equation;
       
       pivots := new-pivots;
+      
+      debug-log-line("%=", pivots);
     end if;
   end for;
   
