@@ -239,7 +239,7 @@ define function string-to-equations (text :: <string>) => (equations :: <object-
     end for;
   end collecting;
 
-  equations;
+  equations
 end function;
 
 define function eliminate(equation :: <equal-table>, pivot :: <equal-table>, name :: <string>) => (eliminated :: <equal-table>)
@@ -282,7 +282,7 @@ define function solve (equations :: <object-set>, token :: <string>) => (coordin
       if (key-exists?(pivots, name) & key-exists?(equation, name))
         let pivot = pivots[name];
         
-        equation := eliminate(equation, pivot, name)
+        equation := eliminate(equation, pivot, name);
       end if;
     end for;
     
@@ -295,13 +295,13 @@ define function solve (equations :: <object-set>, token :: <string>) => (coordin
       for (pivot keyed-by pivot-key in pivots)
         if (key-exists?(pivot, new-pivot-name))
           pivot := eliminate(pivot, equation, new-pivot-name);
-        end;
+        end if;
         new-pivots[pivot-key] := pivot;
       end for;
       
       new-pivots[new-pivot-name] := equation;
       
-      pivots := new-pivots
+      pivots := new-pivots;
     end if;
   end for;
   
