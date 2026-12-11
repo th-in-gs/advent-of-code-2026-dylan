@@ -64,7 +64,8 @@ Write `part1` / `part2` taking the raw input text and returning an answer
 
 - `input-lines(text)` — a vector of lines, trailing blank dropped. Its declared
   type tells the compiler each line is a `<byte-string>`, so `lines[y][x]` is
-  fast without type annotations
+  fast without type annotations. That type is exported as `<line-vector>`
+  (`limited(<vector>, of: <byte-string>)`), for annotating your own functions
 - `input-paragraphs(text)` — blank-line separated groups of lines
 - `split-whitespace(s)` — the whitespace-separated words of a string
 - `parse-ints(s)` — every (signed) integer in a string

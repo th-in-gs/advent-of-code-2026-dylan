@@ -13,7 +13,7 @@ end library aoc;
 define module aoc
   // Everything days can use from this library.
   create
-    read-input, input-lines, input-paragraphs,
+    read-input, input-lines, <line-vector>, input-paragraphs,
     split-whitespace, parse-ints,
     run-day,
     <equal-table>, value-hash,

@@ -58,45 +58,6 @@ define function breadth-first-order
   order
 end function;
 
-//// Points (from day 7).
-
-define class <point> (<object>)
-  constant slot x :: <integer> = 0, init-keyword: x:;
-  constant slot y :: <integer> = 0, init-keyword: y:;
-end class;
-
-define function point (x :: <integer>, y :: <integer>) => (point :: <point>)
-  make(<point>, x: x, y: y)
-end function;
-
-define method as (class == <point>, v :: <sequence>) => (point :: <point>)
-  make(<point>, x: v[0], y: v[1])
-end method;
-
-define method \* (coefficient :: <integer>, p :: <point>) => (result :: <point>)
-  point(p.x * coefficient, p.y * coefficient)
-end method;
-
-define method \* (p :: <point>, coefficient :: <integer>) => (result :: <point>)
-  point(p.x * coefficient, p.y * coefficient)
-end method;
-
-define method \- (point1 :: <point>, point2 :: <point>) => (result :: <point>)
-  point(point1.x - point2.x, point1.y - point2.y)
-end method;
-
-define method divide-by (value :: <integer>, divisor :: <integer>) => (result :: <integer>)
-  truncate/(value, divisor)
-end method;
-
-define method divide-by (value :: <point>, divisor :: <integer>) => (result :: <point>)
-  point(truncate/(value.x, divisor), truncate/(value.y, divisor))
-end method;
-
-define method print-object (p :: <point>, stream :: <stream>) => ()
-  format(stream, "(%d, %d)", p.x, p.y);
-end method;
-
 //// The solver (from day 7). Variables are light ids instead of names.
 
 define function eliminate

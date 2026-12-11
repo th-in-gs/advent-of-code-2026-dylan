@@ -30,6 +30,7 @@ define module toolbox
   use collectors;
   export debug-log, debug-log-line, when-debugging;
   export flat-map;
+  export <point>, point, x, y, divide-by;
   // export
   //   my-function, <my-class>;
 end module toolbox;

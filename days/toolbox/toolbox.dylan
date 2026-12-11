@@ -126,3 +126,54 @@ define method collector-protocol (class :: subclass(<set>), #key)
   values(make(class), add-one, add-one, add-all, add-all,
          method (set) set end)
 end method;
+
+// A 2D integer point (from day 7).
+
+define class <point> (<object>)
+  constant slot x :: <integer> = 0, init-keyword: x:;
+  constant slot y :: <integer> = 0, init-keyword: y:;
+end class;
+
+define function point(x :: <integer>, y :: <integer>) => (point :: <point>)
+  make(<point>, x: x, y: y)
+end function;
+
+define method as (class == <point>, v :: <sequence>) => (point :: <point>)
+  make(<point>, x: v[0], y: v[1])
+end method;
+
+define method \= (a :: <point>, b :: <point>) => (equal? :: <boolean>)
+  a.x = b.x & a.y = b.y
+end method;
+
+define method value-hash (p :: <point>, state) => (id :: <integer>, state)
+  value-hash(vector(p.x, p.y), state)
+end method;
+
+define method \* (coefficient :: <integer>, p :: <point>) => (result :: <point>)
+  point(p.x * coefficient, p.y * coefficient)
+end method;
+
+define method \* (p :: <point>, coefficient :: <integer>) => (result :: <point>)
+  point(p.x * coefficient, p.y * coefficient)
+end method;
+
+define method \- (point1 :: <point>, point2 :: <point>) => (result :: <point>)
+  point(point1.x - point2.x, point1.y - point2.y)
+end method;
+
+define method \+ (point1 :: <point>, point2 :: <point>) => (result :: <point>)
+  point(point1.x + point2.x, point1.y + point2.y)
+end method;
+
+define method divide-by (value :: <integer>, divisor :: <integer>) => (result :: <integer>)
+  truncate/(value, divisor)
+end method;
+
+define method divide-by (value :: <point>, divisor :: <integer>) => (result :: <point>)
+  point(truncate/(value.x, divisor), truncate/(value.y, divisor))
+end method;
+
+define method print-object (p :: <point>, stream :: <stream>) => ()
+  format(stream, "(%d, %d)", p.x, p.y);
+end method;
