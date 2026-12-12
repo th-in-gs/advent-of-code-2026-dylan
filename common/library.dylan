@@ -17,6 +17,7 @@ define module aoc
     split-whitespace, parse-ints,
     run-day,
     <equal-table>, value-hash,
+    <equal-set>,
     <priority-queue>, pq-push!, pq-pop!,
     \inc!, \dec!;
 end module aoc;
@@ -25,6 +26,7 @@ define module aoc-impl
   use common-dylan;
   use table-extensions;
   use set;
+  use collectors;
   use bit-set;
   use print;
   use format;

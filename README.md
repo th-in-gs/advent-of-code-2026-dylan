@@ -73,9 +73,10 @@ Write `part1` / `part2` taking the raw input text and returning an answer
   result to both parts instead of the text; if `f` returns `values(a, b)`,
   the parts take `(a, b)`
 - `<equal-table>` — hash table keyed by value, e.g. `t[vector(x, y)]`
+- `<equal-set>` — set whose members are compared by value, e.g. `add!(s, vector(x, y))`
 - `<priority-queue>` — min-heap: `pq-push!(q, priority, value)`, `pq-pop!(q)`
 - `inc!(x)`, `inc!(x, n)`, `dec!(x)` — `x := x + 1` shorthand for any place
-- `%=` shows the contents of tables, `<object-set>` and `<bit-set>`
+- `%=` shows the contents of tables, `<object-set>`, `<equal-set>` and `<bit-set>`
 
 Add more helpers to `common/` and list them in the `create` clause in
 `common/library.dylan`.
