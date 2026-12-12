@@ -138,6 +138,101 @@ define method table-protocol (table :: <equal-table>)
   values(\=, value-hash)
 end method;
 
+//// Sets keyed by value: like <object-set>, but members are compared with =
+//// and hashed with value-hash, so two separate vector(1, 2)s are one member.
+//// A class of your own needs = and value-hash methods to work here.
+
+// A unique value that can't be a member, for telling "absent" from #f.
+define constant $not-in-set = make(<pair>);
+
+define class <equal-set> (<set>)
+  constant slot equal-set-elements :: <equal-table> = make(<equal-table>);
+end class;
+
+define method size (set :: <equal-set>) => (size :: <integer>)
+  set.equal-set-elements.size
+end method;
+
+define method empty? (set :: <equal-set>) => (empty? :: <boolean>)
+  set.equal-set-elements.empty?
+end method;
+
+define method member? (object, set :: <equal-set>, #key test)
+ => (member? :: <boolean>)
+  // Like <object-set>, this ignores test: and always uses the set's own test.
+  element(set.equal-set-elements, object, default: $not-in-set) ~== $not-in-set
+end method;
+
+define method add! (set :: <equal-set>, object) => (set :: <equal-set>)
+  unless (member?(object, set))
+    set.equal-set-elements[object] := object;
+  end;
+  set
+end method;
+
+define method remove! (set :: <equal-set>, object, #key test, count)
+ => (set :: <equal-set>)
+  remove-key!(set.equal-set-elements, object);
+  set
+end method;
+
+define method remove-all-keys! (set :: <equal-set>)
+  remove-all-keys!(set.equal-set-elements)
+end method;
+
+// A set's keys are its members, so element returns the member equal to key.
+define method element (set :: <equal-set>, key, #key default = unsupplied())
+ => (member)
+  if (supplied?(default))
+    element(set.equal-set-elements, key, default: default)
+  else
+    set.equal-set-elements[key]
+  end
+end method;
+
+// Defined to match <object-set>: replaces the member key with object.
+define method element-setter (object, set :: <equal-set>, key) => (object)
+  remove!(set, key);
+  add!(set, object);
+  object
+end method;
+
+define method key-test (set :: <equal-set>) => (test :: <function>)
+  \=
+end method;
+
+define method forward-iteration-protocol (set :: <equal-set>)
+ => (initial-state :: <object>, limit :: <object>,
+     next-state :: <function>, finished-state? :: <function>,
+     current-key :: <function>, current-element :: <function>,
+     current-element-setter :: <function>, copy-state :: <function>)
+  let table = set.equal-set-elements;
+  let (initial, limit, next, finished?, current-key, current-element,
+       current-element-setter, copy-state)
+    = forward-iteration-protocol(table);
+  values(initial, limit,
+         method (set, state) next(table, state) end,
+         method (set, state, limit) finished?(table, state, limit) end,
+         method (set, state) current-key(table, state) end,
+         method (set, state) current-element(table, state) end,
+         method (value, set, state)
+           error("Can't change a member of a set while iterating over it.")
+         end,
+         method (set, state) copy-state(table, state) end)
+end method;
+
+// Lets `collecting (as <equal-set>) ... end` build one.
+define method collector-protocol (class :: subclass(<equal-set>), #key)
+ => (new-collector :: <equal-set>,
+     add-first :: <function>, add-last :: <function>,
+     add-sequence-first :: <function>, add-sequence-last :: <function>,
+     collection :: <function>)
+  let add-one = method (set, value) add!(set, value) end;
+  let add-all = method (set, values) for (v in values) add!(set, v) end end;
+  values(make(class), add-one, add-one, add-all, add-all,
+         method (set) set end)
+end method;
+
 //// A binary min-heap priority queue (for Dijkstra and friends).
 
 define class <priority-queue> (<object>)
@@ -222,6 +317,10 @@ end method;
 
 define sideways method print-object (s :: <object-set>, stream :: <stream>) => ()
   format(stream, "{set %=}", as(<vector>, s));
+end method;
+
+define method print-object (s :: <equal-set>, stream :: <stream>) => ()
+  format(stream, "{equal-set %=}", as(<vector>, s));
 end method;
 
 define sideways method print-object (s :: <bit-set>, stream :: <stream>) => ()

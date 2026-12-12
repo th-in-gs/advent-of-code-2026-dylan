@@ -86,8 +86,8 @@ with a few Lisp habits:
 10. **Plain `<table>` compares keys by identity (`==`).** Fine for integers,
     characters and symbols (`#"foo"`), wrong for strings and vectors. Use
     `<string-table>` for string keys and this project's `<equal-table>` for
-    `vector(x, y)` keys. The same goes for `<object-set>`, and for `member?`
-    unless you pass `test: \=`.
+    `vector(x, y)` keys. The same goes for `<object-set>` (use this project's
+    `<equal-set>` instead), and for `member?` unless you pass `test: \=`.
 11. **Use the result of a `!` function.** The `!` means the function *may*
     modify its argument, not that the argument ends up holding the result.
     `add!` on a list returns a new pair and leaves your variable unchanged.
@@ -366,13 +366,17 @@ entries, loop over a copy of the keys:
 Sets: `make(<object-set>)` with `add!`, `member?`, `remove!`, `size` and
 `for (x in s)`. It needs `use set;` in your module (new days have it). It
 compares by identity (gotcha 10), so for strings or `vector(x, y)` members use
-a table whose values are `#t`:
+this project's `<equal-set>`, which compares with `=`. It works the same way,
+and `collecting (as <equal-set>)` builds one:
 
 ```dylan
-let seen = make(<equal-table>);
-seen[vector(0, 0)] := #t;
-element(seen, vector(0, 0), default: #f)     // #t
+let seen = make(<equal-set>);
+add!(seen, vector(0, 0));
+member?(vector(0, 0), seen)                  // #t
 ```
+
+Members of your own classes also need `=` and `value-hash` methods (see
+"Extending generic functions" below).
 
 ## Functions as values
 
@@ -697,9 +701,9 @@ Things to know:
 
 - **For your own classes, `=` means `==` until you define it.** Two
   separately made points with the same coordinates aren't `=`, and don't
-  match as `<equal-table>` keys. To use them as keys, also add a
-  `value-hash` method that hashes the same fields `=` compares. It takes and
-  returns a `state` argument; just pass it through.
+  match as `<equal-table>` keys or `<equal-set>` members. To use them there,
+  also add a `value-hash` method that hashes the same fields `=` compares. It
+  takes and returns a `state` argument; just pass it through.
 - **The module must import the generic function** (gotcha 17), and the method
   must fit its declaration (gotcha 18).
 - **Watch for parameter names hiding functions.** A parameter called `point`
