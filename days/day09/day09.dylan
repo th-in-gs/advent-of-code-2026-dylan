@@ -44,15 +44,9 @@ define inline function has? (mask :: <integer>, flags :: <integer>) => (has? :: 
   logand(mask, flags) = flags
 end function;
 
-define inline function with (mask :: <integer>, flags :: <integer>) => (mask :: <integer>)
-  logior(mask, flags)
-end function;
-with;
-
 define inline function blocked? (mask :: <integer>, direction :: <integer>) => (blocked? :: <boolean>)
   has?(mask, $set?) & ~has?(mask, direction)
 end function;
-
 
 define inline method width (pcb :: <pcb>) => (pcb-width :: <integer>)
   pcb.pcb-lines[0].size
@@ -249,48 +243,60 @@ end function;
 define function fill-by-trying-traces! (pcb :: <pcb>)
  => (no-contradiction :: <boolean>)
 
+  // Would this trace, placed at this coordinate, lead to a contradiction
+  // later?
   local method leads-to-contradiction?
             (coordinate :: <point>, trace :: <character>)
          => (contradiction? :: <boolean>)
     trace-at-point(pcb, coordinate) := trace;
-    let (changed-points, contradiction) = fill-unambiguous-traces-from-point!(pcb, coordinate);
+    
+    // Check for a contradiction.
+    let (changed-points, contradiction) =
+      fill-unambiguous-traces-from-point!(pcb, coordinate);
+    
+    // Put the board back the way it was when we got it.
     for (changed-point in changed-points)
       trace-at-point(pcb, changed-point) := '.';
     end for;
     trace-at-point(pcb, coordinate) := '.';
+    
     contradiction
   end method;
 
   let filled? = #t;
-  block (return)
-    while(filled?)
-      filled? := #f;
-      for (y :: <integer> from 0 below pcb.height)
-        for (x :: <integer> from 0 below pcb.width)
-          let coordinate = point(x, y);
-          if (trace-at-point(pcb, coordinate) = '.')
-            let surviving-traces
-              = choose(method (trace) ~leads-to-contradiction?(coordinate, trace) end,
-                       as(<vector>, traces-possible-at-point(pcb, coordinate)));
-            select (surviving-traces.size)
-              0 =>
-                return(#f);
-              1 =>
-                trace-at-point(pcb, coordinate) := surviving-traces[0];
-                let (_, contradiction) = fill-unambiguous-traces-from-point!(pcb, coordinate);
-                if (contradiction)
-                  return(#f);
-                else
-                  filled? := #t;
-                end if;
-              otherwise =>
-            end select;
-          end if;
-        end for;
+  let contradiction? = #f;
+  while (filled? & ~contradiction?)
+    filled? := #f;
+    for (y :: <integer> from 0 below pcb.height, until: contradiction?)
+      for (x :: <integer> from 0 below pcb.width, until: contradiction?)
+        let coordinate = point(x, y);
+        if (trace-at-point(pcb, coordinate) = '.')
+          
+          let potential-traces = collecting (as <equal-set>)
+            for (trace in traces-possible-at-point(pcb, coordinate))
+              unless (leads-to-contradiction?(coordinate, trace))
+                collect(trace);
+              end unless;
+            end for;
+          end collecting;
+
+          select (potential-traces.size)
+            0 =>
+              contradiction? := #t;
+            1 =>
+              // We know this doesn't lead to contradiction because
+              // we already tested it.
+              trace-at-point(pcb, coordinate) := any?(identity, potential-traces);
+              fill-unambiguous-traces-from-point!(pcb, coordinate);
+              filled? := #t;
+            otherwise =>
+          end select;
+        end if;
       end for;
-    end while;
-    #t
-  end block;
+    end for;
+  end while;
+  
+  ~contradiction?
 end function;
 
 define function loop-length (pcb :: <pcb>, start-coordinate :: <point>)
@@ -362,144 +368,6 @@ define function loop-test (pcb :: <pcb>) => (one-loop :: <boolean>)
   end if
 end function;
 
-define function loopize! (pcb :: <pcb>) => (loopized :: <boolean>)
-  local method loopize-step! (coordinate :: <point>) => (loopized :: <boolean>)
-    if (coordinate.y == pcb.height)
-      loop-test(pcb)
-    else
-      let next-x = coordinate.x + 1;
-      let next-y = coordinate.y;
-      if (next-x >= pcb.width)
-        next-x := 0;
-        inc!(next-y);
-      end if;
-      let next-coordinate = point(next-x, next-y);
-
-      if (trace-at-point(pcb, coordinate) ~= '.')
-        loopize-step!(next-coordinate)
-      else
-        let success = #f;
-        for (new-trace in trace-potentially-appropriate-for-point(pcb, coordinate),
-             until: success)
-          trace-at-point(pcb, coordinate) := new-trace;
-          let (filled-coordinates, contradiction?) = fill-unambiguous-traces-from-point!(pcb, coordinate);
-          if (~contradiction? & loopize-step!(next-coordinate))
-            success := #t;
-          else
-            for (filled-coordinate in filled-coordinates)
-              trace-at-point(pcb, filled-coordinate) := '.';
-            end for;
-          end if;
-        end for;
-        if (~success)
-          trace-at-point(pcb, coordinate) := '.';
-        end if;
-        success
-      end if
-    end if
-  end method;
-
-  loopize-step!(point(0, 0))
-end function;
-
-define function smart-loopize! (pcb :: <pcb>) => (loopized :: <boolean>)
-  let desired-loop-length = pcb.full-loop-length - 1;
-
-  local method smart-loopize-step!
-            (direction :: <integer>, coordinate :: <point>,
-             start-coordinate :: <point>, visited-count :: <integer>)
-         => (loopized? :: <boolean>)
-    let loopized? = #f;
-    let trace = trace-at-point(pcb, coordinate);
-    
-    if (coordinate = start-coordinate)
-      loopized? := visited-count = desired-loop-length;
-    elseif (trace ~= '#')
-      // What should we replace (or not, if it's already filled)
-      // the trace at _this_ point with?
-
-      let to_try =
-        if(trace = '.')
-          choose(rcurry(member?, trace-potentially-appropriate-for-point(pcb, coordinate)),
-                 select (direction)
-                   $up => #['|', 'F', '7'];
-                   $down => #['|', 'J', 'L'];
-                   $left => #['-', 'F', 'L'];
-                   $right => #['-', 'J', '7'];
-                 end select)
-        else
-          vector(trace)
-        end if;
-      
-      for(new-trace in to_try, until: loopized?)
-        let new-direction =
-          select (new-trace)
-            '|' => if (direction == $down) $down else $up end if;
-            '-' => if (direction == $left) $left else $right end if;
-            'F' => if (direction == $left) $down else $right end if;
-            '7' => if (direction == $right) $down else $left end if;
-            'L' => if (direction == $down) $right else $up end if;
-            'J' => if (direction == $down) $left else $up end if;
-            otherwise => #f;
-          end select;
-    
-        let new-x = coordinate.x;
-        let new-y = coordinate.y;
-        select (new-direction)
-          $up => dec!(new-y);
-          $down => inc!(new-y);
-          $left => dec!(new-x);
-          $right => inc!(new-x);
-        end select;
-        
-        trace-at-point(pcb, coordinate) := new-trace;
-        let (changed-points, contradiction) =
-          if(trace = '.')
-            fill-unambiguous-traces-from-point!(pcb, coordinate)
-          else
-            values(#f, #f)
-          end if;
-        if (~contradiction)
-          loopized? := smart-loopize-step!(new-direction, point(new-x, new-y), start-coordinate, visited-count + 1);
-        end if;
-        
-        if(~loopized?)
-          if(changed-points)
-            for (changed-point in changed-points)
-              trace-at-point(pcb, changed-point) := '.';
-            end for;
-          end if;
-          trace-at-point(pcb, coordinate) := trace;
-        end if;
-      end for;
-    end if;
-    
-    loopized?
-  end method;
-  
-  local method start-point () => (start-point :: false-or(<point>))
-    block (return)
-      for (y :: <integer> from 0 below pcb.height)
-        for (x :: <integer> from 0 below pcb.width)
-          let potential-point = point(x, y);
-          if (trace-at-point(pcb, potential-point) = 'F')
-            return(potential-point);
-          end if;
-        end for;
-      end for;
-      #f
-    end block
-  end method;
-
-  let start = start-point();
-  
-  if (start)
-    smart-loopize-step!($right, point(start.x + 1, start.y), start, 0);
-  else
-    #f
-  end if;
-end function;
-
 define function part1 (text :: <string>) => (answer)
   let pcb = make(<pcb>, lines: input-lines(text));
   debug-log-pcb(pcb);
@@ -517,9 +385,9 @@ define function part2 (text :: <string>) => (answer)
   debug-log-pcb(pcb);
   debug-log("\n");
 
-  unless(fill-by-trying-traces!(pcb) & loop-test(pcb))
+  unless (fill-by-trying-traces!(pcb) & loop-test(pcb))
     debug-log("Unsolved!");
-  end;
+  end unless;
 
   debug-log-pcb(pcb);
   debug-log("\n");
