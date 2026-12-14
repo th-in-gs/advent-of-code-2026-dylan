@@ -23,19 +23,24 @@ define function input-lines (text :: <string>) => (lines :: <line-vector>)
          method (line) strip(line, test: curry(\=, '\r')) end, lines)
 end function;
 
-// Blank-line separated groups, each a sequence of lines.
-define function input-paragraphs (text :: <string>) => (groups :: <sequence>)
+// Blank-line separated groups, each a <line-vector>.
+define function input-paragraphs (text :: <string>) => (groups :: <vector>)
   let groups = make(<stretchy-vector>);
   let current = make(<stretchy-vector>);
+  local method finish-group ()
+    unless (empty?(current))
+      add!(groups, as(<line-vector>, current));
+      current := make(<stretchy-vector>);
+    end
+  end;
   for (line in input-lines(text))
     if (empty?(line))
-      unless (empty?(current)) add!(groups, current) end;
-      current := make(<stretchy-vector>);
+      finish-group()
     else
       add!(current, line)
     end
   end;
-  unless (empty?(current)) add!(groups, current) end;
+  finish-group();
   groups
 end function;
 
