@@ -147,7 +147,7 @@ define method \= (a :: <point>, b :: <point>) => (equal? :: <boolean>)
 end method;
 
 define method value-hash (p :: <point>, state) => (id :: <integer>, state)
-  value-hash(vector(p.x, p.y), state)
+  values(p.x * 1000003 + p.y, state)
 end method;
 
 define method \* (coefficient :: <integer>, p :: <point>) => (result :: <point>)
