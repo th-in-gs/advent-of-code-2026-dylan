@@ -36,7 +36,7 @@ define function symbol-at-point-setter (new-symbol :: <character>, region :: <re
 end function;
 ignore(symbol-at-point-setter);
 
-define function find-symbols(region :: <region>, symbol :: <character>) => (coordinates :: limited(<stretchy-vector>, of: <point>))
+define function find-symbols (region :: <region>, symbol :: <character>) => (coordinates :: limited(<stretchy-vector>, of: <point>))
   collecting (as limited(<stretchy-vector>, of: <point>))
     for (y :: <integer> from 0 below region.height)
       for (x :: <integer> from 0 below region.width)
@@ -48,11 +48,11 @@ define function find-symbols(region :: <region>, symbol :: <character>) => (coor
   end collecting
 end function;
 
-define function points-surrounding(coordinate :: <point>) => (points :: <collection>)
+define function points-surrounding (coordinate :: <point>) => (points :: <collection>)
   vector(point(coordinate.x - 1, coordinate.y),
          point(coordinate.x, coordinate.y - 1),
          point(coordinate.x + 1, coordinate.y),
-         point(coordinate.x, coordinate.y + 1));
+         point(coordinate.x, coordinate.y + 1))
 end function;
 
 define function debug-log-region (region :: <region>) => ()
@@ -91,11 +91,11 @@ define function breadth-first-search
       let (_, entry) = pq-pop!(agenda);
       let potential-node = head(entry);
 
-      unless(member?(potential-node, seen-nodes))
+      unless (member?(potential-node, seen-nodes))
         node := potential-node;
         path-depth := tail(entry);
 
-        if(visit?(node, path-depth))
+        if (visit?(node, path-depth))
           add!(seen-nodes, node);
 
           if (stop-at?(path-depth, node))
@@ -146,7 +146,7 @@ define function part1 (text :: <string>) => (answer)
   reduce(\*, 1, costs)
 end function;
 
-define function new-position-after-move(region :: <region>, old-position :: <point>, move :: <character>) => (new-position :: <point>)
+define function new-position-after-move (region :: <region>, old-position :: <point>, move :: <character>) => (new-position :: <point>)
   let new-position =
     select (move)
       'U' => point(old-position.x, old-position.y - 1);
@@ -225,9 +225,9 @@ define function part2 (text :: <string>) => (answer)
                            stop-at?: method (path-depth, positions) => (stop :: <boolean>)
                              every?(compose(curry(\=, 'S'), curry(symbol-at-point, region)), positions)
                            end method,
-                           cost: method(positions) => (cost :: <integer>)
+                           cost: method (positions) => (cost :: <integer>)
                              reduce1(max, map-as(<vector>,
-                                                 method(coordinate :: <point>)
+                                                 method (coordinate :: <point>)
                                                    distance-grid[coordinate.y, coordinate.x]
                                                  end method, positions))
                            end method);
