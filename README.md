@@ -66,7 +66,8 @@ Write `part1` / `part2` taking the raw input text and returning an answer
   type tells the compiler each line is a `<byte-string>`, so `lines[y][x]` is
   fast without type annotations. That type is exported as `<line-vector>`
   (`limited(<vector>, of: <byte-string>)`), for annotating your own functions
-- `input-paragraphs(text)` — blank-line separated groups of lines
+- `input-paragraphs(text)` — blank-line separated groups of lines, each a
+  `<line-vector>`
 - `split-whitespace(s)` — the whitespace-separated words of a string
 - `parse-ints(s)` — every (signed) integer in a string
 - `run-day(n, part1, part2)` — the entry point; answers print in decimal

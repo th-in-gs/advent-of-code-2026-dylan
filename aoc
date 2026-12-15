@@ -109,12 +109,14 @@ debug_run() {   # debug_run <file> [part]
   { sh -c 'echo $$ > "$0"; exec "$@"' "$pidfile" \
     lldb -b -o "breakpoint set -n default-last-handler" -o run -o bt -o continue -k bt \
        -- "_build/bin/$name" "$@" < /dev/null 2>&1 \
-    | sed -nE \
+    | sed -u -nE \
         -e '/^ *\*? *frame #[0-9]+: /{s/^ *\*? *frame #[0-9]+: 0x[0-9a-f]+ [^`]*`//; s/\(([^()]|\([^()]*\))*\)//; /\.dylan:/{s/^([^ ]+) at (.*)$/  \1  (\2)/; p;}; d;}' \
         -e '/^(\(lldb\)|Breakpoint |Process |Target |warning: This version|Current executable|\* thread|-> |   +[0-9]+ *\t| +\t *\^ *$|\* +frame|Executing|warning: .*dSYM|note: This address is not associated|error: Command requires a process|(error|warning): .*(no process|Process must)|\s*$)/d' \
         -e 'p' \
-    | awk '/^  [^ ]+  \(/ { if (!done && !seen[$0]++) { inbt = 1; print }; next }
-           { if (inbt) done = 1; print }'; } &   # frames: first backtrace only, no repeats
+    | awk '/^  [^ ]+  \(/ { if (!done && !seen[$0]++) { inbt = 1; print; fflush() }; next }
+           { if (inbt) done = 1; print; fflush() }'; } &   # frames: first backtrace only, no repeats
+  # sed -u and fflush(): pass each line on as it arrives, so debug-log
+  # output shows up while the program runs, not all at once at the end.
   job=$!
   wait $job || wait $job || true   # a trapped Ctrl-C interrupts the first wait
   rm -f "$pidfile"

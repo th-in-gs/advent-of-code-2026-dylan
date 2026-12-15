@@ -104,6 +104,14 @@ with a few Lisp habits:
     limited one from the start. `limited(<table>, of: <integer>)`, by contrast,
     makes an ordinary `<object-table>` that accepts any value. Naming the type
     saves typing: `define constant <int-vector> = limited(<stretchy-vector>, of: <integer>);`
+    And the limited types don't nest the way the classes do:
+    `limited(<vector>, of: <node>)` means a *fixed-size* vector
+    (Open Dylan turns it into `limited(<simple-vector>, of: <node>)`), so a
+    `limited(<stretchy-vector>, of: <node>)` is not one. Declaring a function
+    as returning the `<vector>` version and then returning a stretchy one
+    gives a "Result type check can fail" warning and a type error at run
+    time. Declare the stretchy type you actually return, or plain `<vector>`
+    or `<sequence>`.
 
 ### The compiler
 
