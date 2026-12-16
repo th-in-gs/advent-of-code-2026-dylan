@@ -263,8 +263,8 @@ usually what you want.
 
 ### Loops
 
-`for` is the workhorse. It can step several things in parallel, and stops
-when the first one runs out:
+The for loop is the workhorse. It can step several things in parallel, and
+stops when the first one runs out:
 
 ```dylan
 for (i from 0 below 5) ... end          // 0..4      (C: for (i=0; i<5; i++))
