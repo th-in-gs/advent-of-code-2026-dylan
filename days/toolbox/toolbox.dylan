@@ -114,7 +114,7 @@ define function flat-map (f :: <function>, sequence :: <sequence>) => (result ::
 end function;
 
 // Let `collecting (as <object-set>)` build a set.
-define method collector-protocol (class :: subclass(<set>), #key)
+define sideways method collector-protocol (class :: subclass(<set>), #key)
   => (new-collector :: <set>,
       add-first :: <function>,
       add-last :: <function>,
@@ -178,10 +178,23 @@ define method print-object (p :: <point>, stream :: <stream>) => ()
   format(stream, "(%d, %d)", p.x, p.y);
 end method;
 
-define function on-result-of (operator :: <function>, func :: <function>) => (test :: <function>)
-  method (a, b) operator(func(a), func(b)) end
+// on-result-of(operator, function-to-apply)(left, right)
+//   => operator(function-to-apply(left), function-to-apply(right))
+define function on-result-of
+    (operator :: <function>, function-to-apply :: <function>)
+ => (operator-on-results :: <function>)
+  method (left, right)
+    operator(function-to-apply(left), function-to-apply(right))
+  end
 end function;
 
-define function combine-results-of-applying (combine :: <function>, f :: <function>, g :: <function>) => (forked :: <function>)
-  method (x) combine(f(x), g(x)) end
+// combine-results-of-applying(combiner, first-function, second-function)(argument)
+//   => combiner(first-function(argument), second-function(argument))
+define function combine-results-of-applying
+    (combiner :: <function>, first-function :: <function>,
+     second-function :: <function>)
+ => (combiner-of-results :: <function>)
+  method (argument)
+    combiner(first-function(argument), second-function(argument))
+  end
 end function;
