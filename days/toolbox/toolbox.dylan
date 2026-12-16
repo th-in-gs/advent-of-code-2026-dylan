@@ -177,3 +177,11 @@ end method;
 define method print-object (p :: <point>, stream :: <stream>) => ()
   format(stream, "(%d, %d)", p.x, p.y);
 end method;
+
+define function on-result-of (operator :: <function>, func :: <function>) => (test :: <function>)
+  method (a, b) operator(func(a), func(b)) end
+end function;
+
+define function combine-results-of-applying (combine :: <function>, f :: <function>, g :: <function>) => (forked :: <function>)
+  method (x) combine(f(x), g(x)) end
+end function;

@@ -28,4 +28,6 @@ define module day11
   use print;               // print-object, to define for your own classes
   use aoc;
   use toolbox;
+  use sequence-utilities, import: { choose-map };
+  use subseq;
 end module day11;

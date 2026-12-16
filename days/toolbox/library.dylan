@@ -29,7 +29,7 @@ define module toolbox
   use print;
   use collectors;
   export debug-log, debug-log-line, when-debugging;
-  export flat-map;
+  export flat-map, on-result-of, combine-results-of-applying;
   export <point>, point, x, y, divide-by;
   // export
   //   my-function, <my-class>;
