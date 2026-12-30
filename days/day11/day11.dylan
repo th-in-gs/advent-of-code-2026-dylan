@@ -186,7 +186,7 @@ define function part2-non-range (text :: <string>) => (answer)
   
   machine.accumulators.size
 end function;
-ignore(part2-non-range);
+ignorable(part2-non-range);
 
 define function part2-range (text :: <string>) => (answer)
   let machine = make(<reverse-range-machine>);

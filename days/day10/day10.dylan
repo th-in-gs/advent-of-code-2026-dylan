@@ -20,7 +20,7 @@ end method;
 define inline method symbol-count (region :: <region>, symbol :: <character>) => (count :: <integer>)
   reduce(method (total, line) total + size(choose(curry(\=, symbol), line)) end, 0, region.region-lines)
 end method;
-ignore(symbol-count);
+ignorable(symbol-count);
 
 define function symbol-at-point (region :: <region>, coordinate :: <point>) => (symbol :: <character>)
   if (coordinate.x < 0 | coordinate.x >= region.width |
@@ -34,7 +34,7 @@ end function;
 define function symbol-at-point-setter (new-symbol :: <character>, region :: <region>, coordinate :: <point>) => (new-symbol :: <character>)
   region.region-lines[coordinate.y][coordinate.x] := new-symbol
 end function;
-ignore(symbol-at-point-setter);
+ignorable(symbol-at-point-setter);
 
 define function find-symbols (region :: <region>, symbol :: <character>) => (coordinates :: limited(<stretchy-vector>, of: <point>))
   collecting (as limited(<stretchy-vector>, of: <point>))
@@ -65,7 +65,7 @@ define function debug-log-region (region :: <region>) => ()
     end for;
   end when-debugging;
 end function;
-ignore(debug-log-region);
+ignorable(debug-log-region);
 
 define function breadth-first-search
     (start-node,

@@ -251,7 +251,7 @@ define function manhattan-based-part2 (graph :: <graph>) => (coordinates :: fals
   coordinates
 end function;
 
-ignore(manhattan-based-part2);   // kept for reference
+ignorable(manhattan-based-part2);   // kept for reference
 
 define class <coordinate-table> (<table>) end;
 
