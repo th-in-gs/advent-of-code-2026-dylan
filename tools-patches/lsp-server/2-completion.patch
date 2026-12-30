@@ -1,0 +1,208 @@
+From 743ddc8eefad8f57c656d8925ba1b4018aaa26ad Mon Sep 17 00:00:00 2001
+Date: Wed, 23 Dec 2026 20:06:58 -0500
+Subject: [PATCH] Complete the names that are visible in a module
+
+This handles textDocument/completion. It offers the names in the
+compiler database that code in the document's module can use, whether
+they're defined there or imported, and that start with what's before the
+cursor. As the names come from the database, those defined since the
+last save aren't offered.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ README.md                      |  1 +
+ documentation/source/index.rst |  1 +
+ sources/handlers.dylan         | 45 ++++++++++++++++++++++++++
+ sources/opendylan.dylan        | 58 ++++++++++++++++++++++++++++++++++
+ sources/protocol.dylan         | 12 +++++++
+ 5 files changed, 117 insertions(+)
+
+diff --git a/README.md b/README.md
+index a49be3f..6f30258 100644
+--- a/README.md
++++ b/README.md
+@@ -13,6 +13,7 @@ As of 2024-04-19, the server implements
+ * Jump to definition
+ * Diagnostics (i.e., compiler warnings)
+ * Hover (i.e., argument lists)
++* Completion of names
+ 
+ When applied to a symbol which is bound to a generic function, "jump to
+ definition" will show a list containing the generic function and its specific
+diff --git a/documentation/source/index.rst b/documentation/source/index.rst
+index 93ecfbc..036030b 100644
+--- a/documentation/source/index.rst
++++ b/documentation/source/index.rst
+@@ -19,6 +19,7 @@ As of 2024-04-19, the server implements
+ * Jump to definition
+ * Diagnostics (i.e., compiler warnings)
+ * Hover (i.e., argument lists)
++* Completion of names
+ 
+ When applied to a symbol which is bound to a generic function, "jump to
+ definition" will show a list containing the generic function and its specific
+diff --git a/sources/handlers.dylan b/sources/handlers.dylan
+index 480810f..25d8528 100644
+--- a/sources/handlers.dylan
++++ b/sources/handlers.dylan
+@@ -64,6 +64,7 @@ define handler initialize
+   // TODO(cgay): diagnosticProvider
+   let capabilities = json("positionEncoding", *position-encoding*,
+                           "hoverProvider", #t,
++                          "completionProvider", json("triggerCharacters", #["<"]),
+                           "textDocumentSync", 1,
+                           "declarationProvider", #t,
+                           "definitionProvider", #t,
+@@ -201,6 +202,37 @@ define handler textDocument/hover
+   end if;
+ end handler;
+ 
++// Offer the names, visible in the document's module, that start with what's before the cursor.
++// They come from the compiler database, so names defined since the last save aren't included.
++// https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#textDocument_completion
++define handler textDocument/completion
++    (session :: <session>, id, params)
++  let (doc, line, column) = textdocumentposition-to-position(params);
++  let module = doc & doc.document-module;
++  let prefix = module & name-prefix-at-position(doc, line, column);
++  if (prefix)
++    let names = visible-names(module, prefix);
++    let count = min(names.size, $maximum-completions);
++    let text = doc.document-lines[line];
++    let start = index-to-character(text, column - prefix.size);
++    let range = make-lsp-range(make-lsp-position(line, start),
++                               make-lsp-position(line, index-to-character(text, column)));
++    // The range is given because clients don't agree on which characters are part of a name.
++    local method completion-item (name :: <string>, object :: od/<environment-object>)
++            json("label", name,
++                 "kind", completion-item-kind(object),
++                 "filterText", name,
++                 "textEdit", json("range", range, "newText", name))
++          end;
++    let items = map(method (entry) completion-item(entry.head, entry.tail) end,
++                    copy-sequence(names, end: count));
++    send-response(session, id, json("isIncomplete", count < names.size,
++                                    "items", items));
++  else
++    send-response(session, id, $null);
++  end;
++end handler;
++
+ // https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#textDocument_didOpen
+ define handler textDocument/didOpen
+     (session :: <session>, id, params)
+@@ -579,6 +611,19 @@ define function symbol-at-position
+   end
+ end function;
+ 
++// The part of a Dylan name that's before a position; or #f if there's none.
++define function name-prefix-at-position
++    (doc :: <open-document>, line, column) => (prefix :: false-or(<string>))
++  let text = element(doc.document-lines, line, default: "");
++  if (column <= text.size)
++    let start = column;
++    while (start > 0 & member?(text[start - 1], $dylan-name-characters))
++      start := start - 1;
++    end;
++    start < column & copy-sequence(text, start: start, end: column)
++  end
++end function;
++
+ // Lookup a symbol, return a sequence of all the locations
+ // where it is defined
+ // Each one is in a format compatible with LSP's Location object
+diff --git a/sources/opendylan.dylan b/sources/opendylan.dylan
+index 7ea715c..985ab91 100644
+--- a/sources/opendylan.dylan
++++ b/sources/opendylan.dylan
+@@ -121,6 +121,64 @@ define function describe-symbol
+   end
+ end function;
+ 
++// Find the names that code in a module can use, whether they are defined there or imported.
++//
++// Parameters:
++//  module - a <module-object>
++//  prefix - a <string> that the names must start with. Case is ignored.
++// Returns:
++//  a sequence of pairs of a name and the <environment-object> it names, in order of name
++define function visible-names
++    (module :: od/<module-object>, prefix :: <string>) => (names :: <sequence>)
++  let found = make(<stretchy-vector>);
++  local method note-name (name-object :: od/<name-object>)
++          let name = od/environment-object-primitive-name(*project*, name-object);
++          // Leave out names that can't be written: those of macros used with 'define', which
++          // are written without the "-definer", and the compiler's own ("<x> constructor").
++          if (name & starts-with-ignoring-case?(name, prefix)
++                & ~ends-with?(name, "-definer")
++                & ~member?(' ', name))
++            let object = od/name-value(*project*, name-object);
++            if (object)
++              add!(found, pair(name, object));
++            end;
++          end;
++        end;
++  od/do-namespace-names(note-name, *project*, module, imported?: #t);
++  sort!(found, test: method (a, b) a.head < b.head end)
++end function;
++
++define function starts-with-ignoring-case?
++    (name :: <string>, prefix :: <string>) => (starts? :: <boolean>)
++  name.size >= prefix.size
++    & string-equal-ic?(name, prefix, end1: prefix.size)
++end function;
++
++define method completion-item-kind
++    (object :: od/<environment-object>) => (kind :: <integer>)
++  $completion-item-kind-variable
++end method;
++
++define method completion-item-kind
++    (object :: od/<class-object>) => (kind :: <integer>)
++  $completion-item-kind-class
++end method;
++
++define method completion-item-kind
++    (object :: od/<function-object>) => (kind :: <integer>)
++  $completion-item-kind-function
++end method;
++
++define method completion-item-kind
++    (object :: od/<macro-object>) => (kind :: <integer>)
++  $completion-item-kind-keyword
++end method;
++
++define method completion-item-kind
++    (object :: od/<constant-object>) => (kind :: <integer>)
++  $completion-item-kind-constant
++end method;
++
+ // Given a definition, make a list of all the places it is used.
+ //
+ // Parameters:
+diff --git a/sources/protocol.dylan b/sources/protocol.dylan
+index ee58e78..3d0c3a1 100644
+--- a/sources/protocol.dylan
++++ b/sources/protocol.dylan
+@@ -11,6 +11,18 @@ define constant $diagnostic-severity-warning = 2;
+ //define constant $diagnostic-severity-hint = 4;
+ 
+ 
++// --- CompletionItemKind ---
++
++define constant $completion-item-kind-function = 3;
++define constant $completion-item-kind-variable = 6;
++define constant $completion-item-kind-class = 7;
++define constant $completion-item-kind-keyword = 14;
++define constant $completion-item-kind-constant = 21;
++
++// Clients ask again, as more is typed, if there are more completions than this.
++define constant $maximum-completions = 200;
++
++
+ // --- ErrorCodes ---
+ 
+ // Define by JSON
+-- 
+2.54.0 (Apple Git-157)
+

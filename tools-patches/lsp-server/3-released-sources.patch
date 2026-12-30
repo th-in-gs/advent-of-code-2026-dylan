@@ -1,0 +1,125 @@
+From 70b717418e5fe408e92c7a5479ded7833384af5b Mon Sep 17 00:00:00 2001
+Date: Wed, 23 Dec 2026 20:29:57 -0500
+Subject: [PATCH] Find the source of the libraries that come with Open
+ Dylan
+
+Going to the definition of concatenate, say, gave a file that doesn't
+exist: the release's libraries are already compiled, and their source
+files are taken to be beside the databases that describe them. Now, if
+one isn't there, it's looked for in the release's sources, in the
+library's own directory, which the release's registry gives.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ sources/handlers.dylan  | 15 ++++++-----
+ sources/opendylan.dylan | 55 +++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 62 insertions(+), 8 deletions(-)
+
+diff --git a/sources/handlers.dylan b/sources/handlers.dylan
+index 25d8528..0a68710 100644
+--- a/sources/handlers.dylan
++++ b/sources/handlers.dylan
+@@ -513,8 +513,7 @@ define handler textDocument/references
+         let references = all-references(env-object, include-self?: include-declaration);
+         if (~empty?(references))
+           locations := map(method(reference)
+-                             let source-location = get-location(reference);
+-                             source-location-to-lsp-location(source-location);
++                             object-to-lsp-location(reference);
+                            end, references);
+         end;
+       end;
+@@ -632,18 +631,18 @@ define function lookup-symbol
+   let object = get-environment-object(symbol, module: module);
+   if (object)
+     let defs = all-definitions(*project*, object);
+-    let locs = map(get-location, defs);
+-    map(source-location-to-lsp-location, locs);
++    map(object-to-lsp-location, defs);
+   else
+     #()
+   end if;
+ end function;
+ 
+-// Convert a <source-location> to LSP's Location object
+-define function source-location-to-lsp-location
+-    (source-location :: <source-location>) => (location :: <object>)
++// Make LSP's Location object for where an <environment-object> is defined
++define function object-to-lsp-location
++    (object :: od/<environment-object>) => (location :: <object>)
++  let source-location = get-location(object);
+   let source-record = source-location.source-location-source-record;
+-  let absolute-path = source-record.source-record-location;
++  let absolute-path = find-source-file(source-record.source-record-location, object);
+   let (name, start-line)
+     = source-line-location(source-record, source-location.source-location-start-line);
+   let (name, end-line)
+diff --git a/sources/opendylan.dylan b/sources/opendylan.dylan
+index 985ab91..62aea64 100644
+--- a/sources/opendylan.dylan
++++ b/sources/opendylan.dylan
+@@ -202,6 +202,61 @@ define function get-location
+   od/environment-object-source-location(*project*, object);
+ end function;
+ 
++// Find the file that an object is defined in.
++//
++// The libraries that are released with Open Dylan are already compiled, into the release's
++// "databases" directory, and their source files are taken to be there too. If a file isn't, look
++// for it in the release's sources: it's in the same place relative to the library's LID file.
++//
++// Parameters:
++//  file - the <file-locator> given by the object's source record
++//  object - an <environment-object>
++// Returns:
++//  the <file-locator> of the source file, or the one given if it can't be found
++define function find-source-file
++    (file :: <file-locator>, object :: od/<environment-object>) => (file :: <file-locator>)
++  let databases = ~file-exists?(file) & enclosing-directory(file, "databases");
++  let library = databases & od/environment-object-library(*project*, object);
++  let name = library & od/environment-object-primitive-name(*project*, library);
++  let directory = name & released-library-directory(databases.locator-directory, name);
++  let found = directory & merge-locators(relative-locator(file, databases), directory);
++  if (found & file-exists?(found)) found else file end
++end function;
++
++define function enclosing-directory
++    (file :: <file-locator>, name :: <string>) => (directory :: false-or(<directory-locator>))
++  iterate loop (directory = file.locator-directory)
++    if (directory)
++      if (directory.locator-name = name)
++        directory
++      else
++        loop(directory.locator-directory)
++      end
++    end
++  end
++end function;
++
++// The directory of a library's LID file, from the release's registry.
++define function released-library-directory
++    (release :: <directory-locator>, library :: <string>)
++ => (directory :: false-or(<directory-locator>))
++  let sources = subdirectory-locator(release, "sources");
++  let prefix = "abstract://dylan/";
++  any?(method (platform)
++         let entry = file-locator(subdirectory-locator(sources, "registry", platform),
++                                  as-lowercase(library));
++         let line = file-exists?(entry)
++                      & with-open-file (stream = entry)
++                          read-line(stream, on-end-of-stream: "")
++                        end;
++         if (line & starts-with?(line, prefix))
++           let lid-file = as(<file-locator>, copy-sequence(line, start: prefix.size));
++           merge-locators(lid-file, sources).locator-directory
++         end
++       end,
++       list(as(<string>, target-platform-name()), "generic"))
++end function;
++
+ define function list-all-package-names ()
+   local method collect-project
+             (dir :: <pathname>, filename :: <string>, type :: <file-type>)
+-- 
+2.54.0 (Apple Git-157)
+
