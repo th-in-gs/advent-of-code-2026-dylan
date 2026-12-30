@@ -1,0 +1,204 @@
+From fb8265b815abfd8eb5f0305ffdf10bf78663ff50 Mon Sep 17 00:00:00 2001
+Date: Wed, 23 Dec 2026 20:40:28 -0500
+Subject: [PATCH] Complete calls of functions, with places for their arguments
+
+If the client has snippets, completing "conc" offers concatenate, as
+before, and also concatenate(sequence1, #rest sequences), which puts in a
+call with its required arguments to be filled in. The name comes first,
+as a function is often passed, not called.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ sources/handlers.dylan       | 29 ++++++++++++++++++++-------
+ sources/library.dylan        |  4 +++-
+ sources/opendylan.dylan      | 29 +++++++++++++++++++++++++++
+ sources/protocol-tests.dylan | 17 ++++++++++++++++
+ sources/protocol.dylan       | 38 ++++++++++++++++++++++++++++++++++++
+ 5 files changed, 109 insertions(+), 8 deletions(-)
+
+diff --git a/sources/handlers.dylan b/sources/handlers.dylan
+index 0a68710..efe4b3e 100644
+--- a/sources/handlers.dylan
++++ b/sources/handlers.dylan
+@@ -58,6 +58,7 @@ define handler initialize
+   end;
+ 
+   *position-encoding* := choose-position-encoding(params);
++  *snippets?* := client-has-snippets?(params);
+   log-debug("initialize: position encoding is %s", *position-encoding*);
+ 
+   // Return the capabilities of this server
+@@ -204,6 +205,8 @@ end handler;
+ 
+ // Offer the names, visible in the document's module, that start with what's before the cursor.
+ // They come from the compiler database, so names defined since the last save aren't included.
++// If the client has snippets, a function is offered twice: its name, as it may not be about to be
++// called, and a call of it, with its required arguments to fill in.
+ // https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#textDocument_completion
+ define handler textDocument/completion
+     (session :: <session>, id, params)
+@@ -217,15 +220,27 @@ define handler textDocument/completion
+     let start = index-to-character(text, column - prefix.size);
+     let range = make-lsp-range(make-lsp-position(line, start),
+                                make-lsp-position(line, index-to-character(text, column)));
++    let calls? = *snippets?* & ~(column < text.size & text[column] = '(');
++    let items = make(<stretchy-vector>);
+     // The range is given because clients don't agree on which characters are part of a name.
+-    local method completion-item (name :: <string>, object :: od/<environment-object>)
+-            json("label", name,
+-                 "kind", completion-item-kind(object),
+-                 "filterText", name,
+-                 "textEdit", json("range", range, "newText", name))
++    local method add-item (name :: <string>, object :: od/<environment-object>,
++                           label :: <string>, new-text :: <string>) => (item :: <string-table>)
++            let item = json("label", label,
++                            "kind", completion-item-kind(object),
++                            "filterText", name,
++                            "sortText", integer-to-string(items.size, size: 4),
++                            "textEdit", json("range", range, "newText", new-text));
++            add!(items, item);
++            item
+           end;
+-    let items = map(method (entry) completion-item(entry.head, entry.tail) end,
+-                    copy-sequence(names, end: count));
++    for (entry in names, i from 0 below count)
++      let (name, object) = values(entry.head, entry.tail);
++      add-item(name, object, name, name);
++      let (label, snippet) = if (calls?) call-snippet(name, object) end;
++      if (snippet)
++        add-item(name, object, label, snippet)["insertTextFormat"] := $insert-text-format-snippet;
++      end;
++    end;
+     send-response(session, id, json("isIncomplete", count < names.size,
+                                     "items", items));
+   else
+diff --git a/sources/library.dylan b/sources/library.dylan
+index 50632c8..95d1fa9 100644
+--- a/sources/library.dylan
++++ b/sources/library.dylan
+@@ -74,5 +74,7 @@ define module lsp-dylan-impl
+       session-output-stream,
+     choose-position-encoding,
+     character-to-index,
+-    index-to-character;
++    index-to-character,
++    client-has-snippets?,
++    make-call-snippet;
+ end module;
+diff --git a/sources/opendylan.dylan b/sources/opendylan.dylan
+index 62aea64..6a03935 100644
+--- a/sources/opendylan.dylan
++++ b/sources/opendylan.dylan
+@@ -154,6 +154,35 @@ define function starts-with-ignoring-case?
+     & string-equal-ic?(name, prefix, end1: prefix.size)
+ end function;
+ 
++// A call of a function, as a completion's label and as a snippet; or #f, if the object isn't a
++// function, or is one that isn't usually called by its name. The label has all the parameters,
++// and the snippet those that are required.
++define method call-snippet
++    (name :: <string>, object :: <object>)
++ => (label :: false-or(<string>), snippet :: false-or(<string>))
++  values(#f, #f)
++end method;
++
++define method call-snippet
++    (name :: <string>, function :: od/<dylan-function-object>)
++ => (label :: false-or(<string>), snippet :: false-or(<string>))
++  if (~any?(alphabetic?, name) | ends-with?(name, "-setter"))
++    values(#f, #f)
++  else
++    let (required, rest, keys) = od/function-parameters(*project*, function);
++    let names = map(od/parameter-name, required);
++    let optional = if (rest & keys.empty?)
++                     list(concatenate("#rest ", od/parameter-name(rest)))
++                   else
++                     map(method (key)
++                           concatenate(od/parameter-keyword(key) | od/parameter-name(key), ":")
++                         end, keys)
++                   end;
++    values(concatenate(name, "(", join(concatenate(names, optional), ", "), ")"),
++           make-call-snippet(name, names))
++  end
++end method;
++
+ define method completion-item-kind
+     (object :: od/<environment-object>) => (kind :: <integer>)
+   $completion-item-kind-variable
+diff --git a/sources/protocol-tests.dylan b/sources/protocol-tests.dylan
+index eb82c9d..e51947a 100644
+--- a/sources/protocol-tests.dylan
++++ b/sources/protocol-tests.dylan
+@@ -36,3 +36,20 @@ define test test-utf-8-positions ()
+     assert-equal(index, index-to-character($line, index, encoding: "utf-8"));
+   end;
+ end test;
++
++define test test-client-has-snippets? ()
++  local method params (completion-item)
++          json("capabilities",
++               json("textDocument", json("completion", json("completionItem", completion-item))))
++        end;
++  assert-true(client-has-snippets?(params(json("snippetSupport", #t))));
++  assert-false(client-has-snippets?(params(json("snippetSupport", #f))));
++  assert-false(client-has-snippets?(params(json())));
++  assert-false(client-has-snippets?(json()));
++end test;
++
++define test test-make-call-snippet ()
++  assert-equal("f()$0", make-call-snippet("f", #()));
++  assert-equal("f(${1:x}, ${2:y-z})$0", make-call-snippet("f", #("x", "y-z")));
++  assert-equal("\\$f(${1:\\$x})$0", make-call-snippet("$f", #("$x")));
++end test;
+diff --git a/sources/protocol.dylan b/sources/protocol.dylan
+index 3d0c3a1..ebc605a 100644
+--- a/sources/protocol.dylan
++++ b/sources/protocol.dylan
+@@ -19,6 +19,44 @@ define constant $completion-item-kind-class = 7;
+ define constant $completion-item-kind-keyword = 14;
+ define constant $completion-item-kind-constant = 21;
+ 
++define constant $insert-text-format-snippet = 2;
++
++// Whether the client can fill in a completion that has places for arguments: f(${1:x}, ${2:y})
++// https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#snippet_syntax
++define variable *snippets?* :: <boolean> = #f;
++
++define function client-has-snippets?
++    (initialize-params :: <string-table>) => (snippets? :: <boolean>)
++  let found = initialize-params;
++  for (key in #("capabilities", "textDocument", "completion", "completionItem", "snippetSupport"))
++    found := instance?(found, <table>) & element(found, key, default: #f);
++  end;
++  found == #t
++end function;
++
++// Text that's to be as it is in a snippet.
++define function escape-snippet
++    (text :: <string>) => (snippet :: <string>)
++  let escaped = make(<stretchy-vector>);
++  for (char in text)
++    if (member?(char, "$}\\"))
++      add!(escaped, '\\');
++    end;
++    add!(escaped, char);
++  end;
++  as(<string>, escaped)
++end function;
++
++// A call with a place for each of its arguments.
++define function make-call-snippet
++    (name :: <string>, arguments :: <sequence>) => (snippet :: <string>)
++  let places = map(method (argument, number)
++                     format-to-string("${%d:%s}", number, escape-snippet(argument))
++                   end,
++                   arguments, range(from: 1));
++  concatenate(escape-snippet(name), "(", join(places, ", "), ")$0")
++end function;
++
+ // Clients ask again, as more is typed, if there are more completions than this.
+ define constant $maximum-completions = 200;
+ 
+-- 
+2.54.0 (Apple Git-157)
+

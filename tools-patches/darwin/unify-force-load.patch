@@ -1,0 +1,12 @@
+--- a/shared-darwin-build.jam	2026-12-18 12:09:13
++++ b/shared-darwin-build.jam	2026-12-18 12:09:13
+@@ -36,7 +36,8 @@
+ }
+ 
+ actions UnifyEXE bind NEEDLIBS {
+-  $(UNIFYLINK) -o $(<:Q) $(LINKFLAGS) $(>:Q) -L"$(LIBPATH)" $(NEEDLIBS:Q) $(LINKLIBS:Q) &&
++  set -- && for l in $(NEEDLIBS:Q) ; do set -- "$@" -Xlinker -force_load -Xlinker "$l" ; done &&
++  $(UNIFYLINK) -o $(<:Q) $(LINKFLAGS) $(>:Q) -L"$(LIBPATH)" "$@" $(LINKLIBS:Q) &&
+   $(DSYMUTIL) $(<:Q) &&
+   $(STRIP) -S $(<:Q)
+ }

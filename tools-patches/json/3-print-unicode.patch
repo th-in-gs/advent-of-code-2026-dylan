@@ -1,0 +1,131 @@
+From 7352e4a8d716df23ebb82f32db80b3b8c478be6d Mon Sep 17 00:00:00 2001
+Date: Wed, 23 Dec 2026 22:12:39 -0500
+Subject: [PATCH] Print characters that aren't ASCII as the escapes for them
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+A string's characters in UTF-8, which is how parse-json returns them, had
+each byte escaped by itself: é was printed as \u00c3\u00a9, which is Ã©.
+It's now \u00e9, and a character over U+FFFF is a surrogate pair. What isn't
+UTF-8 is escaped a byte at a time, as before.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ printer.dylan             | 62 ++++++++++++++++++++++++++++++++++-----
+ tests/printer-tests.dylan | 13 ++++++++
+ 2 files changed, 67 insertions(+), 8 deletions(-)
+
+diff --git a/printer.dylan b/printer.dylan
+index bb2f587..2937e5d 100644
+--- a/printer.dylan
++++ b/printer.dylan
+@@ -94,14 +94,23 @@ define method do-print-json (object :: <string>, stream :: <stream>)
+                                if (code < 10) zero + code else a + code end));
+     end,
+     method write-unicode-escape (code :: <integer>)
+-      write(stream, "\\u");
+-      write-hex-digit(ash(logand(code, #xf000), -12));
+-      write-hex-digit(ash(logand(code, #x0f00), -8));
+-      write-hex-digit(ash(logand(code, #x00f0), -4));
+-      write-hex-digit(logand(code, #x000f));
++      if (code > #xffff)
++        // A surrogate pair.
++        write-unicode-escape(#xd800 + ash(code - #x10000, -10));
++        write-unicode-escape(#xdc00 + logand(code, #x3ff));
++      else
++        write(stream, "\\u");
++        write-hex-digit(ash(logand(code, #xf000), -12));
++        write-hex-digit(ash(logand(code, #x0f00), -8));
++        write-hex-digit(ash(logand(code, #x00f0), -4));
++        write-hex-digit(logand(code, #x000f));
++      end;
+     end;
+-  for (char in object)
++  let index :: <integer> = 0;
++  while (index < object.size)
++    let char = object[index];
+     let code = as(<integer>, char);
++    let length :: <integer> = 1;
+     case
+       code <= #x1f =>
+         let escape-char = select (char)
+@@ -125,12 +134,49 @@ define method do-print-json (object :: <string>, stream :: <stream>)
+       code < 127 =>             // omits DEL
+         write-element(stream, char);
+       otherwise =>
+-        write-unicode-escape(code);
++        let (character-code, character-length) = utf-8-character(object, index);
++        write-unicode-escape(character-code);
++        length := character-length;
+     end case;
+-  end for;
++    index := index + length;
++  end while;
+   write-element(stream, '"');
+ end method;
+ 
++// The code of the character at an index, and how many elements of the string
++// it takes: more than one if it's in UTF-8, as strings that parse-json returns
++// are. An element that isn't part of a character in UTF-8 is one by itself.
++define function utf-8-character
++    (string :: <string>, start :: <integer>)
++ => (code :: <integer>, length :: <integer>)
++  let first :: <integer> = as(<integer>, string[start]);
++  let (length :: <integer>, bits :: <integer>, minimum :: <integer>)
++    = case
++        first >= #xc0 & first < #xe0 => values(2, #x1f, #x80);
++        first >= #xe0 & first < #xf0 => values(3, #x0f, #x800);
++        first >= #xf0 & first < #xf8 => values(4, #x07, #x10000);
++        otherwise                    => values(1, 0, 0);
++      end;
++  if (length == 1 | start + length > string.size)
++    values(first, 1)
++  else
++    iterate loop (code :: <integer> = logand(first, bits), i :: <integer> = 1)
++      if (i < length)
++        let next :: <integer> = as(<integer>, string[start + i]);
++        if (next >= #x80 & next < #xc0)
++          loop(logior(ash(code, 6), logand(next, #x3f)), i + 1)
++        else
++          values(first, 1)
++        end
++      elseif (code < minimum | code > #x10ffff | (code >= #xd800 & code < #xe000))
++        values(first, 1)
++      else
++        values(code, length)
++      end
++    end
++  end
++end function;
++
+ define method do-print-json (object :: <collection>, stream :: <stream>)
+   io/printing-logical-block (stream, prefix: "[", suffix: "]")
+     for (o in object,
+diff --git a/tests/printer-tests.dylan b/tests/printer-tests.dylan
+index 5c09429..c4597e9 100644
+--- a/tests/printer-tests.dylan
++++ b/tests/printer-tests.dylan
+@@ -35,6 +35,19 @@ define test test-print-string ()
+   assert-equal(jprint("a b"), #:raw:{"a b"});
+ end test;
+ 
++define test test-print-unicode-escapes ()
++  assert-equal(jprint("caf\<c3>\<a9>!"), #:raw:{"caf\u00e9!"});
++  assert-equal(jprint("\<e2>\<82>\<ac>"), #:raw:{"\u20ac"});
++  assert-equal(jprint("\<f0>\<9f>\<98>\<80>"), #:raw:{"\ud83d\ude00"});
++  // Not UTF-8: each by itself.
++  assert-equal(jprint("caf\<e9>"), #:raw:{"caf\u00e9"});
++  assert-equal(jprint("\<c3>a"), #:raw:{"\u00c3a"});
++  assert-equal(jprint("\<c0>\<80>"), #:raw:{"\u00c0\u0080"});
++  for (text in #("caf\<c3>\<a9>", "\<e2>\<82>\<ac>", "\<f0>\<9f>\<98>\<80>"))
++    assert-equal(text, parse-json(jprint(text)));
++  end;
++end test;
++
+ define test test-print-sequence ()
+   assert-equal(jprint(#[]), "[]");
+   assert-equal(jprint(#()), "[]");
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,0 +1,116 @@
+Go to the compiler's definition of the classes it defines itself
+
+<string>, <integer>, <object> and others are said to be defined in
+dfmc-boot.dylan, which has only the call that defines them. The compiler's
+source has a definition of each, in dfmc/modeling, so go there instead.
+
+---
+diff --git a/sources/handlers.dylan b/sources/handlers.dylan
+index efe4b3e..e1a4541 100644
+--- a/sources/handlers.dylan
++++ b/sources/handlers.dylan
+@@ -657,13 +657,21 @@ define function object-to-lsp-location
+     (object :: od/<environment-object>) => (location :: <object>)
+   let source-location = get-location(object);
+   let source-record = source-location.source-location-source-record;
+-  let absolute-path = find-source-file(source-record.source-record-location, object);
+-  let (name, start-line)
+-    = source-line-location(source-record, source-location.source-location-start-line);
+-  let (name, end-line)
+-    = source-line-location(source-record, source-location.source-location-end-line);
+-  let start-column = source-location.source-location-start-column;
+-  let end-column = source-location.source-location-end-column;
++  let source-path = find-source-file(source-record.source-record-location, object);
++  let (compiler-path, compiler-line, compiler-end-column)
++    = find-compiler-definition(source-path, object);
++  let (absolute-path, start-line, start-column, end-line, end-column)
++    = if (compiler-path)
++        values(compiler-path, compiler-line, 0, compiler-line, compiler-end-column)
++      else
++        let (name, start-line)
++          = source-line-location(source-record, source-location.source-location-start-line);
++        let (name, end-line)
++          = source-line-location(source-record, source-location.source-location-end-line);
++        values(source-path,
++               start-line, source-location.source-location-start-column,
++               end-line, source-location.source-location-end-column)
++      end;
+   let uri = locator-to-file-uri(absolute-path);
+   let lines = uri-lines(uri);
+   local method character (line, column)
+diff --git a/sources/opendylan.dylan b/sources/opendylan.dylan
+index 6a03935..4102d23 100644
+--- a/sources/opendylan.dylan
++++ b/sources/opendylan.dylan
+@@ -252,6 +252,71 @@ define function find-source-file
+   if (found & file-exists?(found)) found else file end
+ end function;
+ 
++// Find where the compiler defines a class that it defines itself, such as <string>.
++//
++// The dylan library has no source for these: they're all said to be in dfmc-boot.dylan, which has
++// only the call that defines them. The compiler's "modeling" library, in the same sources, has a
++// definition of each, such as "define open abstract &class <string> (<mutable-sequence>) end;". A
++// few have "compiler-class" or "compiler-model-class" for "&class".
++//
++// Parameters:
++//  file - the <file-locator> of the file that an object is said to be defined in
++//  object - an <environment-object>
++// Returns:
++//  the definition's file, its line (from 1), and the column after the name in it; or #f if the
++//  object isn't one of these, or the definition can't be found
++define function find-compiler-definition
++    (file :: <file-locator>, object :: od/<environment-object>)
++ => (file :: false-or(<file-locator>), line :: false-or(<integer>), end-column :: false-or(<integer>))
++  let name = file.locator-name = "dfmc-boot.dylan"
++               & od/environment-object-display-name(*project*, object, #f, qualify-names?: #f);
++  let library = file.locator-directory;
++  let sources = library & library.locator-directory;
++  let directory = name & sources & subdirectory-locator(sources, "dfmc", "modeling");
++  block (return)
++    if (directory & file-exists?(directory))
++      let definition = concatenate("class ", name);
++      do-directory(method (directory, filename, type)
++                     if (type == #"file" & ends-with?(filename, ".dylan"))
++                       let file = file-locator(directory, filename);
++                       let (line, end-column) = find-definition-line(file, definition);
++                       if (line)
++                         return(file, line, end-column);
++                       end;
++                     end;
++                   end,
++                   directory);
++    end;
++    values(#f, #f, #f)
++  end block
++end function;
++
++// The first line of a file that defines a class of the compiler's: it starts with "define" and has
++// the text given, "class <string>" say, after "&" or "-" and not as the start of a longer name.
++define function find-definition-line
++    (file :: <file-locator>, definition :: <string>)
++ => (line :: false-or(<integer>), end-column :: false-or(<integer>))
++  with-open-file (stream = file)
++    iterate loop (number = 1)
++      let line = read-line(stream, on-end-of-stream: #f);
++      if (line)
++        let start = starts-with?(line, "define ") & find-substring(line, definition, ignore-case?: #t);
++        let end-column = start & start + definition.size;
++        if (start
++              & start > 0
++              & member?(line[start - 1], "&-")
++              & (end-column = line.size | member?(line[end-column], " \t(;")))
++          values(number, end-column)
++        else
++          loop(number + 1)
++        end
++      else
++        values(#f, #f)
++      end
++    end iterate
++  end
++end function;
++
+ define function enclosing-directory
+     (file :: <file-locator>, name :: <string>) => (directory :: false-or(<directory-locator>))
+   iterate loop (directory = file.locator-directory)

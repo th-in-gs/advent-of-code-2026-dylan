@@ -1,0 +1,152 @@
+From 03c52dddbf9a87ba631fcc7e84be907fd00e5c19 Mon Sep 17 00:00:00 2001
+Date: Wed, 23 Dec 2026 12:40:31 -0500
+Subject: [PATCH] Parse unicode escapes
+
+"\u00e9" was an error. The character is given in UTF-8, as characters that
+aren't escaped are, and a surrogate pair as the one character it stands for.
+Half a pair by itself is an error.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ parser.dylan             | 92 ++++++++++++++++++++++++++--------------
+ tests/parser-tests.dylan | 11 +++++
+ 2 files changed, 72 insertions(+), 31 deletions(-)
+
+diff --git a/parser.dylan b/parser.dylan
+index 7acb752..9d4c572 100644
+--- a/parser.dylan
++++ b/parser.dylan
+@@ -324,19 +324,21 @@ define method parse-escaped-string
+     let char = p.next;
+     if (escaped?)
+       p.consume;
+-      let actual = if (char = 'u')
+-                     parse-unicode-escape(p)
+-                   else
+-                     element($escape-chars, char, default: #f)
+-                   end;
+-      if (~actual)
+-        if (p.strict?)
+-          parse-error(p, "Invalid character escape sequence: \\%c", char);
+-        else
+-          actual := char;
++      if (char = 'u')
++        for (byte in utf-8-bytes(parse-unicode-escape(p)))
++          add!(chars, as(<character>, byte));
+         end;
++      else
++        let actual = element($escape-chars, char, default: #f);
++        if (~actual)
++          if (p.strict?)
++            parse-error(p, "Invalid character escape sequence: \\%c", char);
++          else
++            actual := char;
++          end;
++        end;
++        add!(chars, actual);
+       end;
+-      add!(chars, actual);
+       loop(#f)
+     else
+       select (char)
+@@ -356,30 +358,58 @@ define method parse-escaped-string
+   end
+ end method parse-escaped-string;
+ 
+-/// Synopsis: parse four hex digits and turn it into a unicode character.
++/// Synopsis: Parse four hex digits, or a surrogate pair, and return the
++///           unicode code point.
+ ///
+ define function parse-unicode-escape
+-    (p :: <json-parser>) => (char :: <character>)
+-  parse-error(p, "Unicode is not yet supported.");
+-  /*
+-  local method getchar ()
+-          let char = as-lowercase(p.consume);
+-          if (decimal-digit?(char))
+-            as(<integer>, char) - as(<integer>, '0')
+-          elseif (member?(char, "abcdef"))
+-            as(<integer>, char) - as(<integer>, 'a') + 10
+-          else
+-            parse-error(p, "Hexadecimal digit expected for unicode escape");
+-          end
+-        end;
+-  let c1 = getchar();
+-  let c2 = getchar();
+-  let c3 = getchar();
+-  let c4 = getchar();
+-  ...
+-  */
++    (p :: <json-parser>) => (code :: <integer>)
++  let code = parse-hex-digits(p);
++  if (code < #xD800 | code > #xDFFF)
++    code
++  else
++    let low = p.consume = '\\' & p.consume = 'u' & parse-hex-digits(p);
++    if (code >= #xDC00 | ~low | low < #xDC00 | low > #xDFFF)
++      parse-error(p, "Unpaired surrogate in unicode escape");
++    end;
++    #x10000 + ash(code - #xD800, 10) + (low - #xDC00)
++  end
+ end function parse-unicode-escape;
+ 
++/// Synopsis: Parse four hex digits and turn them into an integer.
++///
++define function parse-hex-digits
++    (p :: <json-parser>) => (code :: <integer>)
++  let code :: <integer> = 0;
++  for (i from 0 below 4)
++    let digit = position("0123456789abcdef", as-lowercase(p.consume));
++    if (~digit)
++      parse-error(p, "Hexadecimal digit expected for unicode escape");
++    end;
++    code := code * 16 + digit;
++  end;
++  code
++end function parse-hex-digits;
++
++/// Synopsis: Return the UTF-8 encoding of a unicode code point.
++///
++define function utf-8-bytes
++    (code :: <integer>) => (bytes :: <vector>)
++  local method low-bits (shift :: <integer>)
++          logior(#x80, logand(ash(code, -shift), #x3F))
++        end;
++  case
++    code < #x80 =>
++      vector(code);
++    code < #x800 =>
++      vector(logior(#xC0, ash(code, -6)), low-bits(0));
++    code < #x10000 =>
++      vector(logior(#xE0, ash(code, -12)), low-bits(6), low-bits(0));
++    otherwise =>
++      vector(logior(#xF0, ash(code, -18)),
++             low-bits(12), low-bits(6), low-bits(0));
++  end
++end function utf-8-bytes;
++
+ /// Synopsis: '$null' is what "null" parses to.
+ ///
+ define class <null> (<object>) end;  // TODO(cgay): make singleton
+diff --git a/tests/parser-tests.dylan b/tests/parser-tests.dylan
+index 572ba4e..ea0e14d 100644
+--- a/tests/parser-tests.dylan
++++ b/tests/parser-tests.dylan
+@@ -52,6 +52,17 @@ define test test-parse-string-ends ()
+   end;
+ end test;
+ 
++define test test-parse-unicode-escapes ()
++  assert-equal("A", parse-json(#:raw:("\u0041")));
++  assert-equal("caf\<c3>\<a9>!", parse-json(#:raw:("caf\u00e9!")));
++  assert-equal("\<e2>\<82>\<ac>", parse-json(#:raw:("\u20AC")));
++  assert-equal("\<f0>\<9f>\<98>\<80>", parse-json(#:raw:("\ud83d\ude00")));
++  for (text in list(#:raw:("\u12"), #:raw:("\u12G4"), #:raw:("\ud83d"), #:raw:("\ud83dx"),
++                    #:raw:("\ud83d\n"), #:raw:("\ud83d\u0041"), #:raw:("\ude00")))
++    assert-signals(<json-error>, parse-json(text), text);
++  end;
++end test;
++
+ define test test-parse-error-location ()
+   local method message (text)
+           block ()

@@ -1,0 +1,268 @@
+From f60a3beaedb5f7249e63a24ee69015b40cb41daf Mon Sep 17 00:00:00 2001
+Date: Wed, 23 Dec 2026 20:06:58 -0500
+Subject: [PATCH] Agree with the client on how positions are counted
+
+The protocol counts a position's characters in UTF-16 code units, unless
+the client and server agree on something else, but the server used byte
+offsets for them. So after a character that isn't ASCII, hovering or
+going to a definition could find the wrong name, or none, and errors
+were shown in the wrong place.
+
+The server now chooses UTF-8, which is what it was counting, if the
+client offers it in general.positionEncodings (from version 3.17 of the
+protocol), and says so. For a client that doesn't, it converts positions
+to and from UTF-16.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ sources/handlers.dylan       | 43 ++++++++++++++++++++----
+ sources/library.dylan        |  5 ++-
+ sources/protocol-tests.dylan | 38 +++++++++++++++++++++
+ sources/protocol.dylan       | 65 ++++++++++++++++++++++++++++++++++++
+ sources/test-suite.lid       |  1 +
+ 5 files changed, 145 insertions(+), 7 deletions(-)
+ create mode 100644 sources/protocol-tests.dylan
+
+diff --git a/sources/handlers.dylan b/sources/handlers.dylan
+index 01579cc..480810f 100644
+--- a/sources/handlers.dylan
++++ b/sources/handlers.dylan
+@@ -57,9 +57,13 @@ define handler initialize
+     session.session-state := $session-active
+   end;
+ 
++  *position-encoding* := choose-position-encoding(params);
++  log-debug("initialize: position encoding is %s", *position-encoding*);
++
+   // Return the capabilities of this server
+   // TODO(cgay): diagnosticProvider
+-  let capabilities = json("hoverProvider", #t,
++  let capabilities = json("positionEncoding", *position-encoding*,
++                          "hoverProvider", #t,
+                           "textDocumentSync", 1,
+                           "declarationProvider", #t,
+                           "definitionProvider", #t,
+@@ -280,7 +284,13 @@ define function publish-diagnostics
+   // to send warnings separately for each file that has them.
+   let context = server-context(*dylan-compiler*);
+   let project = od/context-project(context);
++  let lines-by-uri = make(<string-table>); // Read each file once.
+   local
++    method line-position (uri, line, column)
++      let lines = element(lines-by-uri, uri, default: #f)
++                    | (lines-by-uri[uri] := uri-lines(uri));
++      make-lsp-position(line, index-to-character(element(lines, line, default: ""), column))
++    end method,
+     method source-uri (loc)
+       let sr = loc & loc.source-location-source-record;
+       if (sr)
+@@ -300,8 +310,9 @@ define function publish-diagnostics
+         let eoff = loc.source-location-end-offset;
+         let end-line = eoff.source-offset-line + sr.source-record-start-line - 1;
+         let end-col = eoff.source-offset-column;
+-        make-lsp-range(make-lsp-position(start-line, start-col),
+-                       make-lsp-position(end-line, end-col));
++        let uri = source-uri(loc);
++        make-lsp-range(line-position(uri, start-line, start-col),
++                       line-position(uri, end-line, end-col));
+       end
+     end method;
+   let warnings-by-uri = make(<string-table>);
+@@ -513,6 +524,19 @@ define method document-module
+ end method;
+ 
+ 
++// The lines of a file, as the compiler reads them; or none, if it can't be read. (The client
++// may have changed its copy since.)
++define function uri-lines (uri :: <string>) => (lines :: <sequence>)
++  block ()
++    with-open-file (stream = file-uri-to-locator(uri))
++      split-lines(as(<byte-string>, read-to-end(stream)))
++    end
++  exception (err :: <error>)
++    log-debug("uri-lines: can't read %s: %s", uri, err);
++    #()
++  end
++end function;
++
+ define function register-file (uri, contents)
+   log-debug("register-file(%=)", uri);
+   let lines = split-lines(contents);
+@@ -582,12 +606,18 @@ define function source-location-to-lsp-location
+   let start-column = source-location.source-location-start-column;
+   let end-column = source-location.source-location-end-column;
+   let uri = locator-to-file-uri(absolute-path);
+-  make-lsp-location(uri, start-line - 1, start-column, end-line - 1, end-column);
++  let lines = uri-lines(uri);
++  local method character (line, column)
++          index-to-character(element(lines, line - 1, default: ""), column)
++        end;
++  make-lsp-location(uri,
++                    start-line - 1, character(start-line, start-column),
++                    end-line - 1, character(end-line, end-column));
+ end function;
+ 
+ // Convert TextDocumentPositionParams to (doc, line, column)
+ // See https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#textDocumentPositionParams
+-// line and column are zero-based
++// line and column are zero-based, and column is an index into the line.
+ define function textdocumentposition-to-position
+     (params :: <object>) => (doc :: false-or(<open-document>), line :: <integer>, column :: <integer>)
+   let text-document = params["textDocument"];
+@@ -595,7 +625,8 @@ define function textdocumentposition-to-position
+   let position = params["position"];
+   let (line, column) = decode-lsp-position(position);
+   let doc = element($documents, uri, default: #f);
+-  values(doc, line, column)
++  let text = if (doc) element(doc.document-lines, line, default: "") else "" end;
++  values(doc, line, character-to-index(text, column))
+ end function;
+ 
+ // Find the project library name to open.  Either it is set in the per-directory config
+diff --git a/sources/library.dylan b/sources/library.dylan
+index ed01759..50632c8 100644
+--- a/sources/library.dylan
++++ b/sources/library.dylan
+@@ -71,5 +71,8 @@ define module lsp-dylan-impl
+     send-raw-message,
+     send-request,
+     <stdio-session>,
+-      session-output-stream;
++      session-output-stream,
++    choose-position-encoding,
++    character-to-index,
++    index-to-character;
+ end module;
+diff --git a/sources/protocol-tests.dylan b/sources/protocol-tests.dylan
+new file mode 100644
+index 0000000..eb82c9d
+--- /dev/null
++++ b/sources/protocol-tests.dylan
+@@ -0,0 +1,38 @@
++Module: lsp-dylan-test-suite
++
++define test test-choose-position-encoding ()
++  local method choose (#rest encodings)
++          choose-position-encoding
++            (json("capabilities", json("general", json("positionEncodings", encodings))))
++        end;
++  assert-equal("utf-8", choose("utf-8", "utf-16"));
++  assert-equal("utf-8", choose("utf-16", "utf-8"));
++  assert-equal("utf-16", choose("utf-16"));
++  assert-equal("utf-16", choose("utf-32", "utf-16"));
++  assert-equal("utf-16", choose-position-encoding(json("capabilities", json("general", json()))));
++  assert-equal("utf-16", choose-position-encoding(json("capabilities", json())));
++  assert-equal("utf-16", choose-position-encoding(json()));
++end test;
++
++// The characters of this are 1, 2, 3 and 4 bytes in UTF-8, and 1, 1, 1 and 2 units in UTF-16.
++define constant $line = "a\<c3>\<a9>\<e2>\<82>\<ac>\<f0>\<9f>\<98>\<80>b";
++
++define test test-utf-16-positions ()
++  let to-index = rcurry(character-to-index, encoding:, "utf-16");
++  let to-character = rcurry(index-to-character, encoding:, "utf-16");
++  for (character in #(0, 1, 2, 3, 5, 6), index in #(0, 1, 3, 6, 10, 11))
++    assert-equal(index, to-index($line, character));
++    assert-equal(character, to-character($line, index));
++  end;
++  // Past the end of the line.
++  assert-equal(13, to-index($line, 8));
++  assert-equal(8, to-character($line, 13));
++  assert-equal(3, to-index("", 3));
++end test;
++
++define test test-utf-8-positions ()
++  for (index from 0 to $line.size + 1)
++    assert-equal(index, character-to-index($line, index, encoding: "utf-8"));
++    assert-equal(index, index-to-character($line, index, encoding: "utf-8"));
++  end;
++end test;
+diff --git a/sources/protocol.dylan b/sources/protocol.dylan
+index 1152012..ee58e78 100644
+--- a/sources/protocol.dylan
++++ b/sources/protocol.dylan
+@@ -102,6 +102,71 @@ define function decode-lsp-position
+   values(line, character)
+ end function;
+ 
++// What the "character" of a Position counts: bytes, if this is "utf-8", or UTF-16 code units,
++// if it's "utf-16". The client says which it knows in the "initialize" request, and the server
++// chooses. It's UTF-16 if nothing is said.
++// https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#positionEncodingKind
++define variable *position-encoding* :: <string> = "utf-16";
++
++// UTF-8 is best, as lines are kept as UTF-8, and the compiler's columns count bytes.
++define function choose-position-encoding
++    (initialize-params :: <string-table>) => (encoding :: <string>)
++  let encodings = initialize-params;
++  for (key in #("capabilities", "general", "positionEncodings"))
++    encodings := instance?(encodings, <table>) & element(encodings, key, default: #f);
++  end;
++  if (instance?(encodings, <sequence>) & member?("utf-8", encodings, test: \=))
++    "utf-8"
++  else
++    "utf-16"
++  end
++end function;
++
++// How many UTF-16 code units a character has, counted at its first byte in UTF-8.
++define function utf-16-units
++    (byte :: <character>) => (units :: <integer>)
++  let code = as(<integer>, byte);
++  case
++    code >= #x80 & code < #xC0 => 0; // Not the first byte.
++    code >= #xF0 => 2;               // A surrogate pair.
++    otherwise => 1;
++  end
++end function;
++
++// Convert a Position's character to an index into its line. One past the end of the line stays
++// as far past it.
++define function character-to-index
++    (line :: <string>, character :: <integer>, #key encoding = *position-encoding*)
++ => (index :: <integer>)
++  if (encoding = "utf-8")
++    character
++  else
++    let index = 0;
++    let units = 0;
++    while (index < line.size
++             & (units < character | utf-16-units(line[index]) = 0))
++      units := units + utf-16-units(line[index]);
++      index := index + 1;
++    end;
++    index + max(0, character - units)
++  end
++end function;
++
++// Convert an index into a line, or one of the compiler's columns, to a Position's character.
++define function index-to-character
++    (line :: <string>, index :: <integer>, #key encoding = *position-encoding*)
++ => (character :: <integer>)
++  if (encoding = "utf-8")
++    index
++  else
++    let units = 0;
++    for (byte in line, i from 0 below index)
++      units := units + utf-16-units(byte);
++    end;
++    units + max(0, index - line.size)
++  end
++end function;
++
+ // Create a MarkupContent json object.
+ // https://microsoft.github.io/language-server-protocol/specifications/specification-3-15/#markupContent
+ define function make-lsp-markup-content (txt, #key markdown?)
+diff --git a/sources/test-suite.lid b/sources/test-suite.lid
+index 24f25de..cb0635d 100644
+--- a/sources/test-suite.lid
++++ b/sources/test-suite.lid
+@@ -1,4 +1,5 @@
+ Library: lsp-dylan-test-suite
+ Files: test-suite-library.dylan
+        json-rpc-tests.dylan
++       protocol-tests.dylan
+        test-suite.dylan
+-- 
+2.54.0 (Apple Git-157)
+
