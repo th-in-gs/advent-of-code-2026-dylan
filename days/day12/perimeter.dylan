@@ -1,8 +1,8 @@
 Module: day12
 Synopsis: The points around the edge of a grid, as a sequence.
 
-// This also defines $perimiter-side-names, which is indexed by side.
-define enum perimiter-side ()
+// This also defines $perimeter-side-names, which is indexed by side.
+define enum perimeter-side ()
   $right = 0  "right";
   $bottom     "bottom";
   $left       "left";
