@@ -34,8 +34,8 @@ libraries at run time, and the stock scripts only give them an rpath to
 
 On macOS, `setup.sh` applies `json/` to `.tools/opendylan/sources/lib/json/` and
 `lsp-server/` to `sources/app/lsp-dylan/`, then builds `dylan-lsp-server` again.
-The release's own is kept in `bin-prebuilt/`. All but the last patch come from
-Tambourine (mr-tambourine-man).
+The release's own is kept in `bin-prebuilt/`. All but the last two patches
+come from Tambourine (mr-tambourine-man).
 
 - `json/`: a faster parser, and `\u` escapes read and written properly.
 - `lsp-server/1-position-encoding.patch`: agrees with the editor on how places
@@ -46,6 +46,8 @@ Tambourine (mr-tambourine-man).
   Open Dylan's own libraries in `sources/`. It gave files that don't exist.
 - `lsp-server/5-compiler-definitions.patch`: finds the classes that the compiler
   defines itself, such as `<string>`, in `sources/dfmc/modeling/`.
+- `lsp-server/6-compiler-warnings.patch`: reads compiler warnings as they
+  arrive. Often none reached the editor.
 
 `scripts/lsp-server.sh` starts the server, for an editor. Each library's
 `workspace.json` tells the server which library to open.
