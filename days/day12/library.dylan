@@ -8,6 +8,7 @@ define library day12
   use generic-arithmetic;
   use big-integers;
   use collection-extensions; // collection-utilities, sequence-utilities, heap
+  use uncommon-dylan;      // define enum
   use aoc;                 // shared helpers in common/
   use toolbox;             // your own shared code in days/toolbox/
 end library day12;
@@ -26,6 +27,7 @@ define module day12
   use collectors;          // collecting, collect, ...
   use collection-utilities; // key-exists?, ...
   use print;               // print-object, to define for your own classes
+  use uncommon-utils, import: { enum-definer };
   use aoc;
   use toolbox;
 end module day12;

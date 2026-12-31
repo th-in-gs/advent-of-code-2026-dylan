@@ -146,6 +146,11 @@ define method \= (a :: <point>, b :: <point>) => (equal? :: <boolean>)
   a.x = b.x & a.y = b.y
 end method;
 
+// Reading order: left to right along each row, from the top row down.
+define method \< (a :: <point>, b :: <point>) => (less? :: <boolean>)
+  a.y < b.y | (a.y = b.y & a.x < b.x)
+end method;
+
 define method value-hash (p :: <point>, state) => (id :: <integer>, state)
   values(p.x * 1000003 + p.y, state)
 end method;
