@@ -1,0 +1,87 @@
+Read compiler warnings as they arrive
+
+The compiler can invalidate its database partway through a build, and with it
+the warnings it has already given. Reading them after the build then failed
+("Querying obsolete object"), and none of the build's warnings were sent to the
+editor. So read what each says when it's given.
+
+--- a/sources/handlers.dylan
++++ b/sources/handlers.dylan
+@@ -303,7 +303,11 @@
+       let warnings = make(<stretchy-vector>);
+       od/build-project(project-object,
+                        link?: #f,
+-                       warning-callback: curry(add!, warnings),
++                       // What a warning says is read now: the compiler may invalidate its database,
++                       // and every warning object with it, later in the same build.
++                       warning-callback: method (warning)
++                                           add!(warnings, read-warning(project-object, warning))
++                                         end,
+                        error-handler: method (kind :: <symbol>, message :: <string>)
+                                         log-debug("%s: %s", kind, message);
+                                       end);
+@@ -322,6 +326,24 @@
+ end handler;
+ 
+ define variable *previous-warnings-by-uri* = #f;
++
++// What is needed of a compiler warning to publish it.
++define class <file-warning> (<object>)
++  constant slot warning-location, required-init-keyword: location:;
++  constant slot warning-severity, required-init-keyword: severity:;
++  constant slot warning-message, required-init-keyword: message:;
++end class;
++
++define function read-warning (project, warning) => (warning :: <file-warning>)
++  make(<file-warning>,
++       location: od/environment-object-source-location(project, warning),
++       severity: if (instance?(warning, od/<serious-compiler-warning-object>))
++                   $diagnostic-severity-error
++                 else
++                   $diagnostic-severity-warning
++                 end,
++       message: od/compiler-warning-full-message(project, warning))
++end function;
+ 
+ // https://microsoft.github.io/language-server-protocol/specifications/specification-3-15/#textDocument_publishDiagnostics
+ // htt ps://microsoft.github.io/language-server-protocol/specifications/specification-3-15/#diagnostic
+@@ -329,8 +351,6 @@
+      (session :: <session>, uri :: <string>, warnings :: <sequence>) => ()
+   // Since textDocument/publishDiagnostics has a uri parameter it seems we have
+   // to send warnings separately for each file that has them.
+-  let context = server-context(*dylan-compiler*);
+-  let project = od/context-project(context);
+   let lines-by-uri = make(<string-table>); // Read each file once.
+   local
+     method line-position (uri, line, column)
+@@ -364,7 +384,7 @@
+     end method;
+   let warnings-by-uri = make(<string-table>);
+   for (warning in warnings)
+-    let loc = od/environment-object-source-location(project, warning);
++    let loc = warning.warning-location;
+     // TODO: what's the right way to present diagnostics that have no source location
+     // in LSP?  If none, perhaps just associate them with the current file? lsp-mode
+     // explodes if no source is given.
+@@ -379,18 +399,12 @@
+       //   "codeDescription" - a URL with more info about the error
+       //   "tags" - e.g., deprecated or unused code
+       //   "relatedInformation" - e.g., location of colliding definition
+-      let severity
+-        = if (instance?(warning, od/<serious-compiler-warning-object>))
+-            $diagnostic-severity-error
+-          else
+-            $diagnostic-severity-warning
+-          end;
+       let diagnostic
+         = json("uri", uri,
+-               "range", source-range(od/environment-object-source-location(project, warning)),
+-               "severity", severity,
++               "range", source-range(warning.warning-location),
++               "severity", warning.warning-severity,
+                "source", "Open Dylan",
+-               "message", od/compiler-warning-full-message(project, warning));
++               "message", warning.warning-message);
+       add!(diagnostics, diagnostic);
+     end for;
+     send-notification(session, "textDocument/publishDiagnostics",
