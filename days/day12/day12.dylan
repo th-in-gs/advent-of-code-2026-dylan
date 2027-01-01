@@ -272,28 +272,24 @@ define function exits-reachable-from-entry
   end if
 end function;
 
-define function cross-recursive-path (rooms :: <table>,
-                                      room-id-to-recurse :: <character>)
+define function build-recursive-paths (rooms :: <table>,
+                                       room-id-to-recurse :: <character>,
+                                       level :: <integer>)
  => (path-length :: false-or(<integer>))
+  let lower-level = level - 1;
   let upper-room :: <room> = rooms[room-id-to-recurse];
-  
-  let upper-distances  = make(<equal-table>);
-  
+
   local method add-distance(from-point :: <list>,
                             to-point :: <list>,
                             distance :: <integer>)
-    // We actually don't need to store in both directions
-    // unless we optimize the search more...
-    for (pair in vector(pair(from-point, to-point),
-                        pair(to-point, from-point)))
-      let distances =
-        element(upper-distances, pair.head, default: #f) |
-      (upper-distances[pair.head] := make(<equal-table>));
-    
-      distances[pair.tail] := distance;
-    end for
+         => ()
+    add-doorway-distance(upper-room,
+                         level,
+                         from-point,
+                         to-point,
+                         distance);
   end method;
-
+  
   local method exit-before-step (from-position :: <point>,
                                  to-position :: <point>,
                                  lower-entry :: <list>)
@@ -334,7 +330,7 @@ define function cross-recursive-path (rooms :: <table>,
       collecting (as <vector>)
         // First, which exits can we reach from this entrance?
         let possible-lower-exits =
-          exits-reachable-from-entry(lower-room, 0, lower-entry-coordinate);
+          exits-reachable-from-entry(lower-room, lower-level, lower-entry-coordinate);
       
         for(lower-exit-coordinate in possible-lower-exits)
           for (side in sides-adjacent-to-point(lower-room, lower-exit-coordinate))
@@ -353,7 +349,7 @@ define function cross-recursive-path (rooms :: <table>,
               let new-lower-room-coordinate =
                 wrapped-into-room(lower-room, stepped-coordinate);
               let lower-room = rooms[new-lower-room-id];
-              if (key-exists?(doorway-distances-at-level(lower-room, 0),
+              if (key-exists?(doorway-distances-at-level(lower-room, lower-level),
                               new-lower-room-coordinate))
                 collect(pair(new-upper-coordinate,
                                new-lower-room-coordinate));
@@ -374,7 +370,7 @@ define function cross-recursive-path (rooms :: <table>,
       let lower-room =
         rooms[lower-room-id];
       
-      for (from-lower-coordinate in key-sequence(doorway-distances-at-level(lower-room, 0)))
+      for (from-lower-coordinate in key-sequence(doorway-distances-at-level(lower-room, lower-level)))
         if (member?(side, sides-adjacent-to-point(lower-room, from-lower-coordinate)))
           let start-node = pair(from-upper-coordinate, from-lower-coordinate);
           breadth-first-search(
@@ -399,7 +395,7 @@ define function cross-recursive-path (rooms :: <table>,
               let from-exit =
                 exit-before-step(from-position, to-position, to-entry);
               
-              cross-distance(from-room, 0, from-entry, from-exit) + 1
+              cross-distance(from-room, lower-level, from-entry, from-exit) + 1
             end,
             stop-at?: method (depth, node)
               if (recursive-tile-for-point(upper-room, node.head) == '#')
@@ -407,7 +403,7 @@ define function cross-recursive-path (rooms :: <table>,
                 if (end-node ~= start-node)
                   // Remember to subtract the 1 -
                   // we don't step _out_.
-                  add-distance(start-node, end-node, depth - 1);
+                  add-distance(start-node, end-node, depth - 1)
                 end if;
               end if;
               #f
@@ -416,23 +412,6 @@ define function cross-recursive-path (rooms :: <table>,
       end for;
     end for;
   end for;
-  
-  let minimum-distance = $maximum-integer;
-  
-  for (distances keyed-by from-node in upper-distances)
-    for (distance keyed-by to-node in distances)
-      let (from-position, from-doorway) = apply(values, from-node);
-      let (to-position, to-doorway) = apply(values, to-node);
-
-      if (from-position.x = 0 & from-doorway.x = 0 &
-          to-position.x = upper-room.width - 1 &
-          to-doorway.x = upper-room.width - 1)
-        minimum-distance := min(minimum-distance, distance);
-      end if;
-    end for;
-  end for;
-  
-  minimum-distance
 end function;
 
 // Each room's recursive and mundane tiles, side by side, then its doorway distances.
@@ -461,7 +440,34 @@ ignorable(print-rooms);
 define function part1 (rooms :: <table>) => (answer)
   print-rooms(rooms);
   
-  cross-recursive-path(rooms, 'T')
+  // 8 'recursive' expansions = 9 levels.
+  // By the puzzle's text, the first one is not 'recursive'.
+  let top-level :: <integer> = 9; // (8 expansions - by the )
+  let room = rooms['T'];
+  
+  for (level from 1 to top-level)
+    for (room-id in key-sequence(rooms))
+      build-recursive-paths(rooms, room-id, level);
+    end for;
+  end for;
+  
+  let minimum-distance = $maximum-integer;
+  
+  let upper-distances = doorway-distances-at-level(room, top-level);
+  for (distances keyed-by from-node in upper-distances)
+    for (distance keyed-by to-node in distances)
+      let (from-position, from-doorway) = apply(values, from-node);
+      let (to-position, to-doorway) = apply(values, to-node);
+
+      if (from-position.x = 0 & from-doorway.x = 0 &
+          to-position.x = room.width - 1 &
+          to-doorway.x = room.width - 1)
+        minimum-distance := min(minimum-distance, distance);
+      end if;
+    end for;
+  end for;
+  
+  minimum-distance
 end function;
 
 define function part2 (rooms :: <table>) => (answer)
