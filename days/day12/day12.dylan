@@ -9,29 +9,28 @@ define class <room> (<object>)
   constant slot mundane-tiles :: <sequence>,
     required-init-keyword: mundane-tiles:;
     
-  constant slot doorway-distances-per-level :: <stretchy-vector> = make(<stretchy-vector>);
+  constant slot doorway-distances-per-level :: <stretchy-vector> =
+    make(<stretchy-vector>);
 end class;
 
-define function is-edge-position(room :: <room>, position :: <point>)
-  position.x == 0 | position.y = 0 |
-  position.x = room.width - 1 | position.y = room.height - 1
+define function edge-position? (room :: <room>, position :: <point>)
+ => (edge? :: <boolean>)
+  position.x = 0 | position.y = 0
+  | position.x = room.width - 1 | position.y = room.height - 1
 end function;
 
 define method doorway-distances-at-level (room :: <room>, level :: <integer>)
  => (doorway-distances :: <equal-table>)
-  let distances =
-    element(room.doorway-distances-per-level, level, default: #f) |
-  (room.doorway-distances-per-level[level] := make(<equal-table>));
-
-  distances
+  element(room.doorway-distances-per-level, level, default: #f)
+  | (room.doorway-distances-per-level[level] := make(<equal-table>))
 end method;
 
-define function add-doorway-distance(
-  room :: <room>,
-  level :: <integer>,
-  from-point :: <list>,
-  to-point :: <list>,
-  distance :: <integer>)
+define function add-doorway-distance
+    (room :: <room>,
+     level :: <integer>,
+     from-point :: <list>,
+     to-point :: <list>,
+     distance :: <integer>)
  => ()
   let doorway-distances = doorway-distances-at-level(room, level);
 
@@ -40,67 +39,73 @@ define function add-doorway-distance(
   for (pair in vector(pair(from-point, to-point),
                       pair(to-point, from-point)))
     let distances =
-      element(doorway-distances, pair.head, default: #f) |
-    (doorway-distances[pair.head] := make(<equal-table>));
+      element(doorway-distances, pair.head, default: #f)
+      | (doorway-distances[pair.head] := make(<equal-table>));
     
     distances[pair.tail] := distance;
-  end for
+  end for;
 end function;
 
 define method initialize (room :: <room>, #key) => ()
   next-method();
   
-  local method add-distance(from-point :: <point>,
-                            to-point :: <point>,
-                            distance :: <integer>)
+  local method add-distance (from-point :: <point>,
+                             to-point :: <point>,
+                             distance :: <integer>)
          => ()
     add-doorway-distance(room, 0, list(from-point), list(to-point), distance);
   end method;
 
   for (from-coordinate in perimeter(room.width, room.height))
     if (mundane-tile-is-clear-at-point?(room, from-coordinate))
-      breadth-first-search(from-coordinate,
-                           points-surrounding,
-                           visit?: method (position, depth)
-                             mundane-tile-is-clear-at-point?(room, position)
-                           end,
-                           stop-at?: method (depth, position)
-                             if (is-edge-position(room, position) & position ~= from-coordinate)
-                               add-distance(from-coordinate, position, depth);
-                             end if;
-                             #f
-                           end);
+      breadth-first-search(
+        from-coordinate,
+        points-surrounding,
+        visit?: method (position, depth)
+          mundane-tile-is-clear-at-point?(room, position)
+        end,
+        stop-at?: method (depth, position)
+          if (edge-position?(room, position) & position ~= from-coordinate)
+            add-distance(from-coordinate, position, depth);
+          end if;
+          #f
+        end);
     end if;
   end for;
 end method;
   
 define method width (room :: <room>) => (room-width :: <integer>)
-  room.mundane-tiles[0].size;
+  room.mundane-tiles[0].size
 end method;
 
 define method height (room :: <room>) => (room-height :: <integer>)
-  room.mundane-tiles.size;
+  room.mundane-tiles.size
 end method;
 
-define function mundane-tile-for-point (room :: <room>, coordinate :: <point>) => (tile :: <character>)
-  if (coordinate.x < 0 | coordinate.x >= room.width |
-      coordinate.y < 0 | coordinate.y >= room.height)
+define function mundane-tile-for-point (room :: <room>, coordinate :: <point>)
+ => (tile :: <character>)
+  if (coordinate.x < 0 | coordinate.x >= room.width
+      | coordinate.y < 0 | coordinate.y >= room.height)
     '#'
   else
     room.mundane-tiles[coordinate.y][coordinate.x]
   end if
 end function;
 
-define function recursive-tile-for-point (room :: <room>, coordinate :: <point>) => (tile :: <character>)
-  if (coordinate.x < 0 | coordinate.x >= room.width |
-      coordinate.y < 0 | coordinate.y >= room.height)
+define function recursive-tile-for-point (room :: <room>, coordinate :: <point>)
+ => (tile :: <character>)
+  if (coordinate.x < 0 | coordinate.x >= room.width
+      | coordinate.y < 0 | coordinate.y >= room.height)
     '#'
   else
     room.recursive-tiles[coordinate.y][coordinate.x]
   end if
 end function;
 
-define function mundane-tile-is-clear-at-point? (room :: <room>, position :: <point>) => (clear? :: <boolean>)
+define function mundane-tile-is-clear-at-point?
+    (room :: <room>,
+     position :: <point>)
+ => (clear? :: <boolean>)
   mundane-tile-for-point(room, position) = '.'
 end function;
 
@@ -179,7 +184,8 @@ define function breadth-first-search
           
           for (next-node in node-children(node))
             let new-depth = path-depth + work(node, next-node);
-            pq-push!(agenda, new-depth + cost(next-node), pair(next-node, new-depth));
+            pq-push!(agenda, new-depth + cost(next-node),
+                     pair(next-node, new-depth));
           end for;
         end if;
       end unless;
@@ -226,9 +232,9 @@ define method pulled-into-room (room :: <room>, position :: <list>)
   map(curry(pulled-into-room, room), position)
 end method;
 
-define method sides-adjacent-to-point(room :: <room>, coordinate :: <point>)
+define method sides-adjacent-to-point (room :: <room>, coordinate :: <point>)
  => (sides :: limited(<vector>, of: <perimeter-side>))
-  collecting(as limited(<vector>, of: <perimeter-side>))
+  collecting (as limited(<vector>, of: <perimeter-side>))
     if (coordinate.x <= 0)
       collect($left);
     end if;
@@ -241,10 +247,10 @@ define method sides-adjacent-to-point(room :: <room>, coordinate :: <point>)
     if (coordinate.y >= room.height - 1)
       collect($bottom);
     end if;
-  end collecting;
+  end collecting
 end method;
   
-define method sides-adjacent-to-point(room :: <room>, coordinate :: <list>)
+define method sides-adjacent-to-point (room :: <room>, coordinate :: <list>)
  => (sides :: <sequence>)
   let top-point = coordinate.head;
   let sides = sides-adjacent-to-point(room, top-point);
@@ -275,13 +281,13 @@ end function;
 define function build-recursive-paths (rooms :: <table>,
                                        room-id-to-recurse :: <character>,
                                        level :: <integer>)
- => (path-length :: false-or(<integer>))
+ => ()
   let lower-level = level - 1;
   let upper-room :: <room> = rooms[room-id-to-recurse];
 
-  local method add-distance(from-point :: <list>,
-                            to-point :: <list>,
-                            distance :: <integer>)
+  local method add-distance (from-point :: <list>,
+                             to-point :: <list>,
+                             distance :: <integer>)
          => ()
     add-doorway-distance(upper-room,
                          level,
@@ -306,12 +312,14 @@ define function build-recursive-paths (rooms :: <table>,
         lower-entry)
   end method;
   
-  // A 'node' in this search is a 2-element <list>,
+  // A 'node' in this search is a <list>,
   // Element 0 is a point (a room-coordinate) in the upper-level
   // coordinate space (the room we're searching now).
   // The rest is a list-coordinate in the lower-level coordinate space
   // (inside the doorway we entered this recursive room from)
-  local method nodes-surrounding(from-node :: <list>)
+  // This also means they're valid list-coordinates in the upper
+  // room's recursive list-coordinate space.
+  local method nodes-surrounding (from-node :: <list>)
          => (nodes :: <vector>)
     let upper-coordinate :: <point> = from-node.head;
     let lower-room-id = recursive-tile-for-point(upper-room, upper-coordinate);
@@ -330,10 +338,13 @@ define function build-recursive-paths (rooms :: <table>,
       collecting (as <vector>)
         // First, which exits can we reach from this entrance?
         let possible-lower-exits =
-          exits-reachable-from-entry(lower-room, lower-level, lower-entry-coordinate);
+          exits-reachable-from-entry(lower-room,
+                                     lower-level,
+                                     lower-entry-coordinate);
       
-        for(lower-exit-coordinate in possible-lower-exits)
-          for (side in sides-adjacent-to-point(lower-room, lower-exit-coordinate))
+        for (lower-exit-coordinate in possible-lower-exits)
+          for (side in sides-adjacent-to-point(lower-room,
+                                               lower-exit-coordinate))
             let new-upper-coordinate =
               point-in-direction(upper-coordinate, side);
             let new-lower-room-id =
@@ -349,10 +360,11 @@ define function build-recursive-paths (rooms :: <table>,
               let new-lower-room-coordinate =
                 wrapped-into-room(lower-room, stepped-coordinate);
               let lower-room = rooms[new-lower-room-id];
-              if (key-exists?(doorway-distances-at-level(lower-room, lower-level),
+              if (key-exists?(doorway-distances-at-level(lower-room,
+                                                         lower-level),
                               new-lower-room-coordinate))
                 collect(pair(new-upper-coordinate,
-                               new-lower-room-coordinate));
+                             new-lower-room-coordinate));
               end if;
             end if;
           end for;
@@ -370,8 +382,10 @@ define function build-recursive-paths (rooms :: <table>,
       let lower-room =
         rooms[lower-room-id];
       
-      for (from-lower-coordinate in key-sequence(doorway-distances-at-level(lower-room, lower-level)))
-        if (member?(side, sides-adjacent-to-point(lower-room, from-lower-coordinate)))
+      for (from-lower-coordinate in
+           key-sequence(doorway-distances-at-level(lower-room, lower-level)))
+        if (member?(side,
+                    sides-adjacent-to-point(lower-room, from-lower-coordinate)))
           let start-node = pair(from-upper-coordinate, from-lower-coordinate);
           breadth-first-search(
             start-node,
@@ -390,7 +404,7 @@ define function build-recursive-paths (rooms :: <table>,
               let from-room =
                 rooms[from-room-id];
               
-              // Work out the _exit_ - the last room in the
+              // Work out the _exit_ - the last space in the
               // from-room, next to the to-room.
               let from-exit =
                 exit-before-step(from-position, to-position, to-entry);
@@ -398,23 +412,24 @@ define function build-recursive-paths (rooms :: <table>,
               cross-distance(from-room, lower-level, from-entry, from-exit) + 1
             end,
             stop-at?: method (depth, node)
-              if (recursive-tile-for-point(upper-room, node.head) == '#')
+              if (recursive-tile-for-point(upper-room, node.head) = '#')
                 let end-node = pulled-into-room(upper-room, node);
                 if (end-node ~= start-node)
                   // Remember to subtract the 1 -
                   // we don't step _out_.
-                  add-distance(start-node, end-node, depth - 1)
+                  add-distance(start-node, end-node, depth - 1);
                 end if;
               end if;
               #f
             end);
-        end if
+        end if;
       end for;
     end for;
   end for;
 end function;
 
-// Each room's recursive and mundane tiles, side by side, then its doorway distances.
+// Each room's recursive and mundane tiles, side by side,
+// then its doorway distances.
 define function print-rooms (rooms :: <table>) => ()
   for (id in sort(key-sequence(rooms)))
     let room = rooms[id];
@@ -438,11 +453,11 @@ end function;
 ignorable(print-rooms);
 
 define function part1 (rooms :: <table>) => (answer)
-  print-rooms(rooms);
+  // print-rooms(rooms);
   
   // 8 'recursive' expansions = 9 levels.
   // By the puzzle's text, the first one is not 'recursive'.
-  let top-level :: <integer> = 9; // (8 expansions - by the )
+  let top-level :: <integer> = 9;
   let room = rooms['T'];
   
   for (level from 1 to top-level)
@@ -452,16 +467,12 @@ define function part1 (rooms :: <table>) => (answer)
   end for;
   
   let minimum-distance = $maximum-integer;
-  
+
   let upper-distances = doorway-distances-at-level(room, top-level);
   for (distances keyed-by from-node in upper-distances)
     for (distance keyed-by to-node in distances)
-      let (from-position, from-doorway) = apply(values, from-node);
-      let (to-position, to-doorway) = apply(values, to-node);
-
-      if (from-position.x = 0 & from-doorway.x = 0 &
-          to-position.x = room.width - 1 &
-          to-doorway.x = room.width - 1)
+      if (member?($left, sides-adjacent-to-point(room, from-node))
+          & member?($right, sides-adjacent-to-point(room, to-node)))
         minimum-distance := min(minimum-distance, distance);
       end if;
     end for;
@@ -471,6 +482,7 @@ define function part1 (rooms :: <table>) => (answer)
 end function;
 
 define function part2 (rooms :: <table>) => (answer)
+  // There's no part2? There's no part 2!
   #f
 end function;
 
